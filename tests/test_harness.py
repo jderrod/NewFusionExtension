@@ -394,6 +394,17 @@ class FusionDialogs(unittest.TestCase):
         self.assertIsNone(self.check({"hwnd": 8, "title": "Upload Error", "width": 500, "height": 176}))
         self.assertEqual((self.closed, self.clicked), ([5], []))
 
+    def test_generic_fusion_dialog_is_not_cancelled_during_an_order(self):
+        """A generic Fusion360 ownership warning during an active order is never auto-closed as if Cancel were pressed."""
+        self.addin_loaded()
+        write_json_atomic(self.sb.paths.status_file, {"state": "processing", "addin_pid": 4242,
+                                                      "heartbeat_at": time.time(),
+                                                      "order": {"name": "active.json"},
+                                                      "component": {"step": "open_model"}})
+        self.assertIsNone(self.check({"hwnd": 6, "title": "Fusion360", "width": 580, "height": 420}))
+        self.assertEqual(self.closed, [])
+        self.assertEqual(self.clicked, [])
+
 
 if __name__ == "__main__":
     unittest.main()

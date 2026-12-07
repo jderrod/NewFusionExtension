@@ -8,6 +8,12 @@ How to install, run, configure and troubleshoot NFE. Technical background:
 
 ## 1. Requirements
 
+Models are opened in their owning Autodesk team. Read-only files fail with an
+edit-permission/reservation error before parameters are changed. During an order,
+the supervisor leaves generic `Fusion360` dialogs visible: closing an ownership
+warning can cancel the open operation instead of choosing Continue. An active-team
+switch cannot grant missing project permissions; those must be corrected in Autodesk.
+
 * Windows workstation with Autodesk Fusion installed and a user that can sign
   in to the hub configured in `hub.name` (default `Nikorohmz`).
 * Python 3 with the `py` launcher (the harness uses only the standard library).

@@ -296,6 +296,12 @@ class Harness(object):
         if not sup.get("dismiss_dialogs", True) or self.addin_status().get("addin_pid") != pid:
             return None
         rule = next((r for r in sup.get("dialog_actions") or [] if r.get("title") == dlg["title"]), None)
+        # Fusion uses this generic title for ownership/permission warnings too.
+        # Closing one during an order is equivalent to cancelling the open,
+        # not acknowledging Continue. Leave it visible for the operator.
+        st = self.addin_status()
+        if dlg["title"] == "Fusion360" and (st.get("order") or st.get("component")):
+            rule = None
         tries = self._dialog_tries.get(dlg["hwnd"], 0)
         if rule is None or tries >= 3:
             return None
