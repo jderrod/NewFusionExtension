@@ -110,8 +110,16 @@ harness, but then nobody restarts Fusion after a crash or a health request.
   Fusion restarts with reason and result. Controls:
   * **Close leftover documents**: full garbage collection (closes cached
     models and every pipeline document). Refused while an order is running.
-  * **Cancel current order**: the current component finishes; all remaining
-    components are marked `cancelled`, and the order goes to `failed/`.
+  * **Cancel current order**: click twice within 8 seconds to confirm. Cancellation
+    interrupts the active wait on the next engine tick. If Fusion is blocked inside
+    a native call or dialog for more than 2 seconds, the harness stops that order's
+    Fusion process (unsaved changes in that session are lost), then finalizes the
+    cancellation. Completed components are preserved; unfinished components are
+    marked `cancelled`, and the order goes to `failed/`. No machine outputs are
+    compiled or delivered during cancellation. Processing stays paused across
+    restarts. Start Fusion if it was stopped, then explicitly **Resume** when ready.
+    If termination fails, the log says cancellation is still pending; close Fusion
+    manually and press Cancel again rather than assuming it has stopped.
   * **Restart Fusion automatically**: writes
     `supervisor.auto_restart_fusion` to `config.json`.
 

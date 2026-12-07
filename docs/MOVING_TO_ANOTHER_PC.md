@@ -39,6 +39,21 @@ Poppler installation.
    settings before queuing an order. The new PC needs access to the same Autodesk
    hub and models. Network shares require that PC's existing network permissions.
 
+## Update an existing clone
+
+Close Fusion, open a terminal in the cloned project folder, and run `git pull`.
+Run `setup_pc.bat`, then start Fusion again. If its registered add-in path points
+to this same clone's `addin/NewFusionExtension` folder, no re-registration is
+needed. If it points to a separate copy, remove that registration and add the
+folder from this clone instead. Run only one registered copy of the add-in.
+
+Double-click `restart_harness.bat` to restart only the Python dashboard server;
+this leaves Fusion running. Refresh the browser afterward. If the existing server
+predates this restart command, the script reports that it cannot stop it. For
+that first upgrade, close its terminal window, or in Task Manager's Details tab
+enable the Command line column and end only the Python/pythonw process whose
+command line names this project's `harness/server.py`. Then run `start_harness.bat`.
+
 ## View an order's drawings
 
 Open **Orders**, choose **Done**, **Failed**, or **Processing**, and search for the

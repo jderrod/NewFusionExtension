@@ -73,6 +73,8 @@ Design rules visible throughout the code:
 | `nfe/addin_main.py` | `AddinApp`: wires config, paths, logging, `StateStore`, `FusionOps`, `Engine`, `ApiServer`; runs the `nfe-heartbeat` and `nfe-inbox` threads; implements `/api/dev/exec` (`_dev_exec`) and optional harness auto-launch (`_maybe_launch_harness`). |
 | `nfe/engine.py` | `Engine`: the cooperative state machine (`Task`, `Sleep`, `WaitFor`), order and component workflow (incl. `_drilling`, `_manufacture`, `_finalize_outputs`), model cache with stale version guard, garbage collection, checkpoints, health checks, readiness gate, lookup retry, cross-thread request queue (`submit`). |
 | `nfe/ops_base.py` | `Ops`: the interface between the engine and Fusion. `OpsError`. |
+| `nfe/order_control.py` | Durable cancellation and pause shared with the harness. Finalizes cancelled reports without Fusion calls or machine-file delivery. |
+| `nfe/file_access.py` | Selects the file's owning team before open/edit/save and rejects read-only files. |
 | `nfe/pdfcheck.py` | Runs an external PDF text extractor and validates the printed order, component tag, and series before publishing a provisional drawing. |
 | `nfe/fusion_ops.py` | `FusionOps(Ops)`: implementation on the real Fusion API (documents, parameters, computed values, saves, drawing references, PDF export, MANUFACTURE workspace, CAM suppression/generation/posting, hub browsing, model inspection). |
 | `nfe/cam_rules.py` | Toolpath tables engine: `validate_profile`, `collect_values`, `plan`, `resolve_actions` (tolerant setup/operation name matching), `explain`, `render_markdown`. |
@@ -445,13 +447,23 @@ At every component boundary `_order_gen`:
 1. sleeps in 1 s steps while `paused` or `restart_requested` is set (unless a
    cancel is pending);
 2. runs the readiness gate `_wait_until_ready` (section 12.4);
-3. if a cancel was requested (`Engine.cancel_order`), marks the component
-   `cancelled` with error `order cancelled` (the remaining components are
-   cancelled the same way, then the order is finalized);
+3. the legacy in-generator cancellation check is a fallback; normal cancellation
+   is handled before advancing the generator at all;
 4. applies the crash-loop check above.
 
-Pause, cancel and restart requests therefore never interrupt a component in
+Pause and scheduled restart requests therefore never interrupt a component in
 the middle; the current component finishes first.
+
+Cancellation writes `state/order_control.json` without waiting for Fusion's UI
+thread. Before every task advance the engine closes the generator, marks unfinished
+components cancelled, moves the order to failed, and remains paused. It does no
+Fusion API cleanup during this operation; cancelled model documents are discarded
+by a full collection before the next order after explicit Resume. If a native
+Fusion call prevents another tick for two seconds, the harness terminates only
+the process identified by the add-in status and finalizes cancellation after
+confirming that process has exited. A failed termination leaves the request
+pending, never falsely reporting a successful cancellation. Automatic restarts
+are suppressed until explicit Resume clears the durable pause.
 
 ---
 
@@ -1180,7 +1192,9 @@ Data:
 | POST | `/api/orders/requeue` | `{folder: done|failed, name}` | `{name}` (the inbox name). 404 if missing. |
 | POST | `/api/orders/remove` | `{name}` | `{ok: true}`; deletes an inbox file. |
 | POST | `/api/config/suggest` | — | `{suggestions: [rule...], scanned_files}`; reads the family folders through the add-in. |
-| POST | `/api/control` | `{action: pause|resume|cancel|gc|reload_config}` | Forwarded to the add-in's `/api/control` (40 s). |
+| POST | `/api/control` | `{action: pause|resume|gc|reload_config}` | Forwarded to the add-in's `/api/control` (40 s). |
+| POST | `/api/control` | `{action: "cancel"}` | Starts durable immediate cancellation and a two-second blocked-Fusion watchdog; returns without waiting for the add-in. |
+| POST | `/api/control` | `{action: "stop_harness"}` | Stops only the dashboard server; used by `restart_harness.bat`. Fusion continues running. |
 | POST | `/api/control` | `{action: "restart_fusion", reason?}` | `{restart: {at, reason, result}}`; 409 if a restart is already running. |
 | POST | `/api/control` | `{action: "start_fusion"}` | `{ok: true}`; 409 if Fusion is running. |
 | POST | `/api/control` | `{action: "auto_restart", enabled: bool}` | `{auto_restart}`; writes `supervisor.auto_restart_fusion` to config. |

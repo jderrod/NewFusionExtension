@@ -426,7 +426,20 @@
     if (await control("restart_fusion", { reason: "restart from dashboard" })) toast("Restarting Fusion. The current order resumes afterwards.");
   });
   $("btn-gc").addEventListener("click", async () => { if (await control("gc")) toast("Closing leftover documents"); });
-  $("btn-cancel").addEventListener("click", async () => { if (await control("cancel")) toast("The order stops after the current component"); });
+  let cancelArmed = null;
+  $("btn-cancel").addEventListener("click", async (ev) => {
+    const b = ev.currentTarget;
+    if (!cancelArmed) {
+      b.textContent = "Click again to cancel now";
+      b.classList.add("danger");
+      toast("Cancels the active step. Blocked Fusion will be stopped; unsaved changes in that session will be lost.", true);
+      cancelArmed = setTimeout(() => { cancelArmed = null; b.classList.remove("danger"); b.textContent = "Cancel current order"; }, 8000);
+      return;
+    }
+    clearTimeout(cancelArmed); cancelArmed = null;
+    b.textContent = "Cancel current order"; b.classList.remove("danger");
+    if (await control("cancel")) toast("Cancelling now. Processing stays paused; check the log for completion.");
+  });
   $("auto-restart").addEventListener("change", async (e) => {
     if (await control("auto_restart", { enabled: e.target.checked })) toast(e.target.checked ? "Fusion restarts automatically" : "Automatic restarts off");
   });

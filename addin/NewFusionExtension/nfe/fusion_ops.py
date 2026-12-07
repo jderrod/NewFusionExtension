@@ -12,6 +12,7 @@ import adsk.drawing
 import adsk.fusion
 
 from . import winproc
+from .file_access import prepare_file
 from .ops_base import Ops, OpsError
 from .params import ModelParam
 
@@ -119,6 +120,7 @@ class FusionOps(Ops):
         return None
 
     def open_document(self, file, visible=True):
+        prepare_file(self.app.data, file)
         doc = self.app.documents.open(file, visible)
         if doc is None:
             raise OpsError("documents.open() returned nothing for %s" % file.name)
@@ -212,6 +214,7 @@ class FusionOps(Ops):
         return out
 
     def apply_params(self, doc, assignments):
+        prepare_file(self.app.data, doc.dataFile)
         design = self._design(doc)
         pmap = self._param_map(design)
         um = design.unitsManager
@@ -419,12 +422,16 @@ class FusionOps(Ops):
     def start_save(self, doc, message):
         if not doc.isModified:
             return None
+        prepare_file(self.app.data, doc.dataFile)
         prev = _safe(lambda: doc.dataFile.versionNumber, 0) or 0
         if not doc.save(message):
             raise OpsError("save() returned False for %s" % doc.name)
         return {"prev": prev, "started": time.time()}
 
     def save_complete(self, doc, token):
+        if _safe(lambda: doc.dataFile.isReadOnly, False):
+            raise OpsError("Model became read-only while saving. Check owning-team edit permissions "
+                           "and reservations before retrying the order.")
         if doc.isModified:
             return False
         df = _safe(lambda: doc.dataFile)

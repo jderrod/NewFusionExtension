@@ -41,6 +41,7 @@ if HERE not in sys.path:
 from nfe import VERSION, winproc  # noqa: E402
 from nfe import config as config_mod  # noqa: E402
 from nfe import rules as rules_mod  # noqa: E402
+from nfe import order_control  # noqa: E402
 from nfe.dropbox import Dropbox  # noqa: E402
 from nfe.jsonio import read_json, write_json_atomic  # noqa: E402
 from nfe.orders import OrderError, parse_order, safe_name  # noqa: E402
@@ -93,6 +94,8 @@ class Harness(object):
         self.post_kill_sleep_s = 3.0
         self.ping_interval_s = 5.0
         self.fusion_exit_timeout_s = 300
+        self.cancel_grace_s = 2.0
+        self.cancel_in_progress = False
 
     # ------------------------------------------------------------------
     def _setup_log(self):
@@ -315,6 +318,8 @@ class Harness(object):
     def check_policies(self):
         """Decide whether Fusion needs a (re)start.  Returns the reason or None."""
         sup = self.cfg.get("supervisor", {})
+        if self.cancel_in_progress or order_control.current(self.paths).get("paused"):
+            return None
         if not sup.get("auto_restart_fusion", True) or self.restart_in_progress:
             return None
         if time.time() - self.last_restart_at < float(sup.get("restart_cooldown_s", 300)):
@@ -358,7 +363,65 @@ class Harness(object):
             timeout = max(timeout, float(self.cfg.get("processing", {}).get("step_stuck_timeout_s", 900)))
         return timeout
 
+    def cancel_order(self):
+        with self._lock:
+            if self.restart_in_progress:
+                raise HttpError(409, "Wait for the Fusion restart to finish before cancelling")
+            if self.cancel_in_progress:
+                return {"ok": True, "message": "Cancellation already in progress"}
+            st = self.addin_status()
+            name = (st.get("order") or {}).get("name")
+            names = self.dropbox.processing_files()
+            if name not in names:
+                if len(names) != 1:
+                    raise HttpError(409, "No unambiguous active order to cancel")
+                name = names[0]
+            request = order_control.request_cancel(self.paths, name)
+            self.cancel_in_progress = True
+            pid = self.fusion.get("pid") if st.get("addin_pid") == self.fusion.get("pid") else None
+        threading.Thread(target=self._cancel_worker, args=(request, pid), daemon=True,
+                         name="cancel-order").start()
+        self.event("warn", "Cancelling %s now; Fusion will be stopped if the current call is blocked" % name)
+        return {"ok": True, "message": "Cancelling now; processing stays paused"}
+
+    def _cancel_worker(self, request, pid):
+        try:
+            # The shared request is sufficient for the new add-in. Do not send
+            # legacy cancel commands which can race with a finishing order.
+            deadline = time.monotonic() + self.cancel_grace_s
+            while time.monotonic() < deadline and not self._stop.wait(0.1):
+                if order_control.current(self.paths).get("status") != "requested":
+                    return
+            if order_control.current(self.paths).get("status") != "requested":
+                return
+            running = winproc.find_pids(self.fusion_exe)
+            if running:
+                if not pid or pid not in running:
+                    raise RuntimeError("Cannot safely identify the order's Fusion process; close Fusion manually")
+                if order_control.current(self.paths).get("status") != "requested":
+                    return
+                if not self.kill_fn(pid):
+                    raise RuntimeError("Could not stop Fusion; close it manually, then press Cancel again")
+                if not winproc.wait_for_exit(pid, 5):
+                    raise RuntimeError("Fusion has not exited; cancellation remains pending")
+                self.event("warn", "Stopped blocked Fusion process %s to cancel the order" % pid)
+            # Native calls cannot be interrupted safely inside Fusion. Once
+            # the process is gone, it cannot race us while writing reports.
+            result = order_control.finish_cancel(self.paths, self.cfg)
+            status = dict(self.addin_status(), state="paused", paused=True,
+                          pause_reason="order cancelled; resume explicitly when ready", order=None, component=None,
+                          last_order={"name": result.get("failed_name", request["name"]),
+                                      "status": "cancelled", "folder": "failed"})
+            write_json_atomic(self.paths.status_file, status)
+            self.event("warn", "Order cancelled. Start Fusion if needed, then Resume to process another order")
+        except Exception as exc:
+            self.event("error", "Cancellation is still pending: %s" % exc)
+        finally:
+            self.cancel_in_progress = False
+
     def restart_fusion(self, reason, wait=False):
+        if self.cancel_in_progress:
+            raise HttpError(409, "Cancellation is in progress")
         if self.restart_in_progress:
             raise HttpError(409, "restart already in progress")
         self.restart_in_progress = True
@@ -1063,7 +1126,12 @@ def route(h, method, path, q, body):
             return h.reset_profiles()
         if path == "/api/control":
             action = body.get("action")
-            if action in ("pause", "resume", "cancel", "gc", "reload_config"):
+            if action == "cancel":
+                return h.cancel_order()
+            if action == "stop_harness":
+                threading.Thread(target=h.httpd.shutdown, daemon=True).start()
+                return {"ok": True}
+            if action in ("pause", "resume", "gc", "reload_config"):
                 return h.addin("/api/control", {"action": action}, timeout=40)
             if action == "restart_fusion":
                 return {"restart": h.restart_fusion(body.get("reason") or "restart from dashboard")}
@@ -1085,6 +1153,7 @@ def route(h, method, path, q, body):
 def serve(harness, host, port):
     httpd = ThreadingHTTPServer((host, port), make_handler(harness))
     httpd.daemon_threads = True
+    harness.httpd = httpd
     return httpd
 
 

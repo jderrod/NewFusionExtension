@@ -26,6 +26,7 @@ import traceback
 from . import naming as naming_mod
 from . import rules as rules_mod
 from . import pdfcheck
+from . import order_control
 from .dropbox import Dropbox
 from .orders import OrderError, load_order_file, safe_name
 from .orders import ParamValue
@@ -155,10 +156,14 @@ class Engine(object):
         self._since_recycle = 0
         self._inbox_hint = False
         self._cancel_order = False
+        self._cancel_cleanup = False
         self._tick_lock = threading.Lock()
         self.tick_started_at = None                    # wall time while a tick runs
         self.paused = not self.cfg.get("processing", {}).get("autostart", True)
+        self.paused = self.paused or bool(order_control.current(paths).get("paused"))
         self.pause_reason = "autostart disabled" if self.paused else ""
+        if order_control.current(paths).get("paused"):
+            self.pause_reason = "order cancelled; resume explicitly when ready"
         self.restart_requested = False
         self.restart_reason = ""
         self.counters = {"orders_done": 0, "orders_failed": 0,
@@ -173,6 +178,8 @@ class Engine(object):
         self._inbox_hint = bool(has_files)
 
     def has_work(self):
+        if order_control.current(self.paths).get("status") == "requested":
+            return True
         if not self._requests.empty() or self._task is not None:
             return True
         if self.paused or self.restart_requested:
@@ -184,6 +191,23 @@ class Engine(object):
             return          # re-entrant call (should not happen; we never pump events)
         self.tick_started_at = self.wall()
         try:
+            control = order_control.current(self.paths)
+            if control.get("status") == "requested":
+                # No Fusion calls: interrupt Sleep/WaitFor without evaluating
+                # their conditions, or waiting for the active component.
+                self.paused = True
+                self.pause_reason = "order cancelled; resume explicitly when ready"
+                if self._task is not None:
+                    self._task.close()
+                    self._task = None
+                    self._cancel_cleanup = True
+                result = order_control.finish_cancel(self.paths, self.cfg)
+                self.counters["orders_failed"] += 1
+                self._cancel_order = False
+                self._publish(state="paused", order=None, component=None,
+                              last_order={"name": result.get("failed_name", result.get("name")),
+                                          "status": "cancelled", "folder": "failed"})
+                return
             self._serve_requests()
             if self._task is not None:
                 self._task.advance()
@@ -236,6 +260,10 @@ class Engine(object):
         self._publish(state=self._state_name())
 
     def resume(self):
+        order_control.clear_pause(self.paths)
+        if self._cancel_cleanup and self._task is None:
+            self._task = Task("gc", self._gc_task(full=True), self.clock)
+            self._cancel_cleanup = False
         self.paused = False
         self.pause_reason = ""
         self.restart_requested = False
@@ -246,10 +274,12 @@ class Engine(object):
         self._publish(state=self._state_name())
 
     def cancel_order(self):
-        if self._task is None:
+        name = (self.state.get("order") or {}).get("name")
+        if not name:
             return False
+        order_control.request_cancel(self.paths, name)
         self._cancel_order = True
-        self.state.event("warn", "Cancel requested: current order stops after this component")
+        self.state.event("warn", "Cancel requested: interrupting the current step; processing will stay paused")
         return True
 
     def reload_config(self):

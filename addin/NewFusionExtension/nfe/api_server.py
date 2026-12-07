@@ -161,7 +161,8 @@ class ApiServer(object):
             elif action == "resume":
                 eng.submit(eng.resume, 30)
             elif action == "cancel":
-                return 200, {"ok": eng.submit(eng.cancel_order, 30)}
+                # Sets a durable flag only; must not queue behind the busy UI thread.
+                return 200, {"ok": eng.cancel_order()}
             elif action == "reload_config":
                 eng.submit(eng.reload_config, 30)
             elif action == "gc":
