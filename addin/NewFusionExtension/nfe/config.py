@@ -72,6 +72,13 @@ DEFAULTS = {
         # M0 (bit-for-bit compatible default).  True removes them - confirm what
         # the Stratos control does with an M30 mid-program first.
         "strip_numbered_m30": False,
+        # Write the stop between sections as "N### M0", numbered in the same
+        # N10, N15, ... series (the old splicer wrote a bare "M0").
+        "number_m0": True,
+        # Code written just before each M0 stop so the machine moves to its
+        # tool change position before the operator flips / rotates the part
+        # (Stratos: M28).  "" leaves it out.
+        "toolchange_before_m0": "M28",
     },
     # Gannomat hinge-hole drilling output (one file per order); values merged
     # over nfe.drilling.DRILLING_DEFAULTS.
@@ -112,6 +119,10 @@ DEFAULTS = {
         "save_timeout_s": 300,
         "drawing_update_timeout_s": 180,
         "drawing_settle_s": 2.0,
+        "drawing_export_attempts": 3,
+        "fail_on_model_warnings": False,
+        "validate_pdf_identity": False,
+        "pdf_text_extractor": "",
         # Minimum time between a model's cloud save completing and the next
         # change to that same model (0 = no wait).  See ARCHITECTURE.md 12.5.
         "model_settle_s": 20.0,
@@ -212,10 +223,24 @@ def validate(cfg):
     cam = cfg.get("cam", {})
     if not isinstance(cam.get("generate_timeout_s"), (int, float)) or cam.get("generate_timeout_s") <= 0:
         errors.append("cam.generate_timeout_s must be a positive number")
+    tc = cam.get("toolchange_before_m0", "")
+    if not isinstance(tc, str) or "\n" in tc or "\r" in tc:
+        errors.append("cam.toolchange_before_m0 must be one line of G-code (e.g. M28) or empty")
     loc = cfg.get("location", {})
     if loc.get("mode") not in ("local", "remote"):
         errors.append("location.mode must be local or remote")
     proc = cfg.get("processing", {})
+    for key in ("validate_pdf_identity", "fail_on_model_warnings"):
+        if not isinstance(proc.get(key), bool):
+            errors.append("processing.%s must be a boolean" % key)
+    attempts = proc.get("drawing_export_attempts")
+    if not isinstance(attempts, int) or isinstance(attempts, bool) or not 1 <= attempts <= 5:
+        errors.append("processing.drawing_export_attempts must be an integer from 1 to 5")
+    if proc.get("validate_pdf_identity") and not str(proc.get("pdf_text_extractor") or "").strip():
+        errors.append("processing.pdf_text_extractor is required for PDF identity validation")
+    settle = proc.get("drawing_settle_s")
+    if not isinstance(settle, (int, float)) or isinstance(settle, bool) or settle < 0:
+        errors.append("processing.drawing_settle_s must be a number >= 0")
     for key in ("open_timeout_s", "save_timeout_s", "drawing_update_timeout_s", "export_timeout_s"):
         v = proc.get(key)
         if not isinstance(v, (int, float)) or v <= 0:

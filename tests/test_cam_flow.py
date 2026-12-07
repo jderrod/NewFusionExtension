@@ -87,6 +87,11 @@ class CamFlow(unittest.TestCase):
         self.assertLess(g.index("(RIGHT RABBET IN)"), g.index("(LEFT RABBET IN)"))
         nums = [int(l.split()[0][1:]) for l in g.split("\r\n") if l.startswith("N")]
         self.assertEqual(nums, list(range(10, 10 + 5 * len(nums), 5)))   # renumbered N10, N15, ...
+        lines = g.split("\r\n")
+        self.assertNotIn("M0", lines)                                   # cam.number_m0 defaults on
+        self.assertEqual(sum(1 for l in lines if l.endswith(" M0")), 1)
+        stop = next(i for i, l in enumerate(lines) if l.endswith(" M0"))
+        self.assertRegex(lines[stop - 1], r"^N\d+ M28$")               # cam.toolchange_before_m0
         self.assertEqual([s["setup"] for s in c["toolpaths"]["splice"]],
                          ["Right Rabbet - In G57", "Left Rabbet - In G59"])
 

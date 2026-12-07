@@ -8,7 +8,10 @@ and joined into ``1-{component_id}-{order_id}.txt``:
   its footer;
 * every later post is preceded by an ``M0`` stop and a ``NEW SETUP`` comment
   telling the operator to FLIP the part (same workstop) or ROTATE it 180
-  (different workstops), and loses its header and footer;
+  (different workstops), and loses its header and footer; with
+  ``number_m0`` the stop is written ``N### M0`` and numbered with the rest;
+  with ``toolchange`` (e.g. ``M28``) that code is written just before the
+  stop so the machine parks at its tool change position first;
 * the program ends with ``M30`` / ``%`` and the N-numbers are renumbered
   continuously (N10, N15, ...).
 * the output has CRLF line endings.
@@ -17,8 +20,10 @@ This is a faithful port of ``post_processor.py`` from FusionExtensionVM
 (``post_process_all_setups`` ordering, ``_stitch_setup_files``,
 ``_extract_workstop``, ``_strip_header``, ``_strip_footer``,
 ``_renumber_ncodes``, ``get_next_program_number``), quirks included; see
-docs/tables/SPLICING.md.  The only change is ``strip_numbered_m30``, which is
-off by default and leaves the old behaviour unchanged.
+docs/tables/SPLICING.md.  The only changes are ``strip_numbered_m30``,
+``number_m0`` and ``toolchange``, which are off by default here and leave the
+old behaviour unchanged (the engine turns ``number_m0`` and ``toolchange`` on
+through ``cam.number_m0`` and ``cam.toolchange_before_m0``).
 """
 
 import os
@@ -117,12 +122,22 @@ def transition(prev_workstop, curr_workstop, flip_text=FLIP_TEXT, rotate_text=RO
     return flip_text
 
 
-def setup_block(text):
-    """The block inserted before every section after the first."""
-    return ["M0", "", "(******************)", "(NEW SETUP, %s)" % text, "(******************)", ""]
+def setup_block(text, number_m0=False, toolchange=""):
+    """The block inserted before every section after the first.
+
+    ``number_m0`` writes the stop as ``N0 M0``; ``renumber`` then gives it its
+    place in the N10, N15, ... series (the old splicer wrote a bare ``M0``).
+    ``toolchange`` (e.g. ``"M28"``) is written on its own line before the stop,
+    numbered the same way as the stop."""
+    prefix = "N0 " if number_m0 else ""
+    block = [prefix + toolchange.strip()] if toolchange and toolchange.strip() else []
+    block += [prefix + "M0", "", "(******************)", "(NEW SETUP, %s)" % text,
+              "(******************)", ""]
+    return block
 
 
-def stitch(sections, flip_text=FLIP_TEXT, rotate_text=ROTATE_TEXT, strip_numbered_m30=False):
+def stitch(sections, flip_text=FLIP_TEXT, rotate_text=ROTATE_TEXT, strip_numbered_m30=False,
+           number_m0=False, toolchange=""):
     """Join the sections without renumbering (old ``_stitch_setup_files``)."""
     combined = []
     prev = None
@@ -132,7 +147,8 @@ def stitch(sections, flip_text=FLIP_TEXT, rotate_text=ROTATE_TEXT, strip_numbere
         if idx == 0:
             combined.extend(strip_footer(lines, strip_numbered_m30))
         else:
-            combined.extend(setup_block(transition(prev, curr, flip_text, rotate_text)))
+            combined.extend(setup_block(transition(prev, curr, flip_text, rotate_text), number_m0,
+                                         toolchange))
             combined.extend(strip_footer(strip_header(lines), strip_numbered_m30))
         prev = curr
     combined.append("M30")
@@ -141,18 +157,21 @@ def stitch(sections, flip_text=FLIP_TEXT, rotate_text=ROTATE_TEXT, strip_numbere
 
 
 def splice(sections, flip_text=FLIP_TEXT, rotate_text=ROTATE_TEXT, start=10, step=5,
-           strip_numbered_m30=False):
+           strip_numbered_m30=False, number_m0=False, toolchange=""):
     """Stitch the (already ordered) sections and renumber them; returns lines."""
-    return renumber(stitch(sections, flip_text, rotate_text, strip_numbered_m30), start, step)
+    return renumber(stitch(sections, flip_text, rotate_text, strip_numbered_m30, number_m0,
+                           toolchange), start, step)
 
 
 def build_program(sections, g57_before_g59=True, explicit_sequence=True,
-                  flip_text=FLIP_TEXT, rotate_text=ROTATE_TEXT, strip_numbered_m30=False):
+                  flip_text=FLIP_TEXT, rotate_text=ROTATE_TEXT, strip_numbered_m30=False,
+                  number_m0=False, toolchange=""):
     """Order + splice + join with CRLF (trailing CRLF included)."""
     if not sections:
         raise ValueError("no G-code sections to splice")
     ordered = order_sections(sections, g57_before_g59, explicit_sequence)
-    lines = splice(ordered, flip_text, rotate_text, strip_numbered_m30=strip_numbered_m30)
+    lines = splice(ordered, flip_text, rotate_text, strip_numbered_m30=strip_numbered_m30,
+                   number_m0=number_m0, toolchange=toolchange)
     return EOL.join(lines) + EOL
 
 

@@ -187,9 +187,17 @@
       "series": "{series_id}"
     },
     "tag_parameters": [
-      ["component_id"],
-      ["a_order_number", "order_number"],
-      ["a_series", "series"]
+      [
+        "component_id"
+      ],
+      [
+        "a_order_number",
+        "order_number"
+      ],
+      [
+        "a_series",
+        "series"
+      ]
     ],
     "input_transforms": [
       {
@@ -222,12 +230,14 @@
     "post_processor": "post/Anderson Stratos 2.cps",
     "program_counter_file": "state/nc_program_counter.txt",
     "program_counter_start": 1001,
-    "seed_counter_from": "C:/Users/jderr/Fusion Extension/FusionExtensionVM/nc_program_counter.txt",
+    "seed_counter_from": "",
     "profiles_file": "config/toolpath_profiles.json",
     "generate_timeout_s": 300,
     "switch_workspace": true,
     "keep_nc_sections": false,
-    "strip_numbered_m30": false
+    "strip_numbered_m30": true,
+    "number_m0": true,
+    "toolchange_before_m0": "M28"
   },
   "drilling": {},
   "drops": {
@@ -273,7 +283,11 @@
     "drawing_settle_s": 2.0,
     "model_settle_s": 20.0,
     "export_timeout_s": 300,
-    "step_stuck_timeout_s": 900
+    "step_stuck_timeout_s": 900,
+    "drawing_export_attempts": 3,
+    "fail_on_model_warnings": true,
+    "validate_pdf_identity": true,
+    "pdf_text_extractor": "auto"
   },
   "health": {
     "max_threads": 4000,
@@ -285,7 +299,20 @@
     "auto_restart_fusion": true,
     "heartbeat_stale_s": 60,
     "restart_cooldown_s": 300,
-    "fusion_launcher": ""
+    "fusion_launcher": "",
+    "dismiss_dialogs": true,
+    "dialog_actions": [
+      {
+        "title": "Upload Error",
+        "action": "click",
+        "x": 0.912,
+        "y": 0.8125
+      },
+      {
+        "title": "Fusion360",
+        "action": "close"
+      }
+    ]
   },
   "api": {
     "addin_port": 8766,

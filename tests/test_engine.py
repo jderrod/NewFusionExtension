@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from unittest import mock
 
 import helpers
 from helpers import FakeFile, FakeOps, Sandbox, order
@@ -118,6 +119,101 @@ class EngineFlow(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(pdf), "3X8X_DV_0622-report.json")))
         self.assertEqual(os.listdir(self.sb.paths.processing), [])
         self.assertEqual(os.listdir(self.sb.paths.inbox), [])
+
+    def _export_checks(self, **changes):
+        from nfe import config as config_mod
+        cfg = config_mod.load(self.sb.paths.config_file)
+        cfg["processing"].update(changes)
+        config_mod.save(self.sb.paths.config_file, cfg)
+
+    def test_stale_pdf_is_withheld_after_retries(self):
+        """Repeated stale printed identity fails the component and keeps only a diagnostic PDF."""
+        self._export_checks(validate_pdf_identity=True, pdf_text_extractor="test-extractor")
+        self.sb.drop("trial.json", order())
+        ops = FakeOps(helpers.standard_files())
+        eng = self.sb.make_engine(ops)
+        eng.set_inbox_hint(True)
+        with mock.patch("nfe.engine.pdfcheck.validate_identity", return_value={"ok": False, "missing": ["order=expected"]}) as check:
+            self.sb.run(eng)
+        component = report_for(self.sb, "failed", "trial.json")["components"][0]
+        self.assertEqual(check.call_count, 3)
+        self.assertIsNone(component["pdf"])
+        self.assertTrue(os.path.isfile(os.path.join(self.sb.paths.output, component["diagnostic_pdf"])))
+        self.assertIn("PDF withheld", component["error"])
+
+    def test_pdf_refresh_retry_accepts_correct_identity(self):
+        """A provisional stale identity is retried; only a validated PDF is published."""
+        self._export_checks(validate_pdf_identity=True, pdf_text_extractor="test-extractor")
+        self.sb.drop("trial.json", order())
+        eng = self.sb.make_engine(FakeOps(helpers.standard_files()))
+        eng.set_inbox_hint(True)
+        with mock.patch("nfe.engine.pdfcheck.validate_identity", side_effect=[
+                {"ok": False, "missing": ["order=expected"]}, {"ok": True, "missing": []}]):
+            self.sb.run(eng)
+        component = report_for(self.sb, "done", "trial.json")["components"][0]
+        self.assertEqual(component["pdf_validation"]["attempt"], 2)
+        self.assertTrue(os.path.isfile(os.path.join(self.sb.paths.output, component["pdf"])))
+
+    def test_model_warnings_block_export_when_enabled(self):
+        """Geometry warnings with the strict policy prevent drawing export."""
+        self._export_checks(fail_on_model_warnings=True)
+        self.sb.drop("trial.json", order())
+        ops = FakeOps(helpers.standard_files())
+        eng = self.sb.make_engine(ops)
+        eng.set_inbox_hint(True)
+        with mock.patch.object(ops, "model_warnings", return_value=["timeline warning at holes: failed"]), \
+                mock.patch.object(ops, "export_pdf") as export:
+            self.sb.run(eng)
+        self.assertFalse(export.called)
+        self.assertIn("timeline warnings/errors", report_for(self.sb, "failed", "trial.json")["components"][0]["error"])
+
+    def test_readiness_must_remain_stable(self):
+        """A transient ready flag resets the quiet period before export."""
+        self._export_checks(drawing_settle_s=2)
+        self.sb.drop("trial.json", order())
+        ops = FakeOps(helpers.standard_files())
+        eng = self.sb.make_engine(ops)
+        eng.set_inbox_hint(True)
+        original = ops.export_pdf
+        polls = []
+        def ready(*args):
+            polls.append(self.sb.clock())
+            return len(polls) != 3
+        def export(*args):
+            self.assertGreaterEqual(self.sb.clock() - polls[2], 2)
+            return original(*args)
+        with mock.patch.object(ops, "drawing_up_to_date", side_effect=ready), mock.patch.object(ops, "export_pdf", side_effect=export):
+            self.sb.run(eng)
+        self.assertEqual(report_for(self.sb, "done", "trial.json")["summary"]["status"], "ok")
+
+    def test_computed_invalid_input_blocks_manufacturing(self):
+        """A computed INVALID INPUT note blocks manufacture even without timeline warnings."""
+        self._export_checks(fail_on_model_warnings=True)
+        self.sb.drop("trial.json", order())
+        ops = FakeOps(helpers.standard_files())
+        original = ops.read_values
+        eng = self.sb.make_engine(ops)
+        eng.set_inbox_hint(True)
+        with mock.patch.object(ops, "read_values", side_effect=lambda doc: dict(original(doc), input_note="INVALID INPUT")), \
+                mock.patch.object(ops, "cam_post") as post:
+            self.sb.run(eng)
+        self.assertFalse(post.called)
+        self.assertIn("INVALID INPUT", report_for(self.sb, "failed", "trial.json")["components"][0]["error"])
+
+    def test_failed_drawing_does_not_publish_machine_program(self):
+        """A component failing PDF validation cannot leak its already-posted NC into machine drops."""
+        self._export_checks(validate_pdf_identity=True, pdf_text_extractor="test-extractor")
+        self.sb.drop("trial.json", order(doors=2))
+        eng = self.sb.make_engine(FakeOps(helpers.standard_files()))
+        eng.set_inbox_hint(True)
+        bad = {"ok": False, "missing": ["INVALID INPUT"]}
+        good = {"ok": True, "missing": []}
+        with mock.patch("nfe.engine.pdfcheck.validate_identity", side_effect=[bad, bad, bad, good]):
+            self.sb.run(eng)
+        report = report_for(self.sb, "failed", "trial.json")
+        dropped = report["outputs"].get("dropped", [])
+        self.assertFalse(any("1-D1-" in path for path in dropped))
+        self.assertTrue(any("1-D2-" in path for path in dropped))
 
     def test_garbage_collection_keeps_document_count_flat(self):
         """Hidden reference copies + closes that silently fail must not accumulate."""

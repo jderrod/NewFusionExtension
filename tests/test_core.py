@@ -226,6 +226,8 @@ class Config(unittest.TestCase):
         self.assertTrue(any("duplicate" in e for e in errs))
         self.assertTrue(any("type must be" in e for e in errs))
         self.assertTrue(any("no model" in e for e in errs))
+        bad = config_mod.deep_merge(config_mod.DEFAULTS, {"cam": {"toolchange_before_m0": "M28\nM0"}})
+        self.assertTrue(any("toolchange_before_m0" in e for e in config_mod.validate(bad)))
 
 
 if __name__ == "__main__":

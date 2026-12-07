@@ -40,16 +40,24 @@ lower case is **not** moved (old quirk).
 
 ## 3. Transition between sections
 
-Before every section except the first, NFE inserts this block:
+Before every section except the first, NFE inserts this block (`N###` is the
+next number in the series; with `cam.number_m0 = false` both lines are bare,
+without a number):
 
 ```
-M0
+N### M28
+N### M0
 
 (******************)
 (NEW SETUP, <text>)
 (******************)
 
 ```
+
+`M28` moves the Stratos to its tool change position before the stop, so the
+part is clear of the spindle while the operator turns it. The code comes from
+`cam.toolchange_before_m0` (default `M28`; `""` leaves the line out, as the
+old pipeline did). A program with only one section has no stop and no `M28`.
 
 | Previous workstop | Next workstop | `<text>` | Operator action |
 |---|---|---|---|
@@ -93,7 +101,10 @@ default. `strip_numbered_m30=True` removes `N### M30` too.
 
 After splicing, every line that starts with `N<digits><whitespace>` is
 renumbered in one continuous series: **N10, N15, N20, ...** (start 10, step 5).
-Comments, `M0`, the bare `M30`, `%` and `O####` get no number. A bare `N10`
+Comments, the bare `M30`, `%` and `O####` get no number. The `M0` stop is
+written as `N0 M0` (and the tool change move as `N0 M28`) before
+renumbering, so each gets the next number in the series (`cam.number_m0`, default `true`; `false` writes a bare `M0` with no
+number, as the old pipeline did). A bare `N10`
 with nothing after it is not renumbered.
 
 ## 6. Output file
@@ -166,22 +177,26 @@ N20 G57
 N25 G0 X1. Y0.5
 N30 G1 Z0.25 F200.
 N35 M30
-M0
+N40 M28
+N45 M0
 
 (******************)
 (NEW SETUP, ROTATE PART 180)
 (******************)
 
-N40 G90 G94 G17 G49
-N45 G20
+N50 G90 G94 G17 G49
+N55 G20
 (LEFT RABBET IN)
-N50 G59
-N55 G0 X-1. Y0.5
-N60 G1 Z0.25 F200.
-N65 M30
+N60 G59
+N65 G0 X-1. Y0.5
+N70 G1 Z0.25 F200.
+N75 M30
 M30
 %
 ```
 
-With `strip_numbered_m30=True`, the lines `N35 M30` and `N65 M30` disappear
-and the numbering closes up (N35..N55 for the second section).
+With `strip_numbered_m30=True`, the lines `N35 M30` and `N75 M30` disappear
+and the numbering closes up (`N35 M28`, `N40 M0`, then N45..N65 for the
+second section). With `cam.number_m0 = false` the `M28` and `M0` are bare and
+the second section starts at N40; with `cam.toolchange_before_m0 = ""` as
+well, the program is exactly what the old pipeline wrote.

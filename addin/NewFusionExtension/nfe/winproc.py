@@ -46,6 +46,7 @@ if IS_WINDOWS:
     _k32.CloseHandle.argtypes = [wintypes.HANDLE]
     _k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
     _k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    _k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
     _k32.GetProcessHandleCount.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
     _psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESS_MEMORY_COUNTERS),
                                             wintypes.DWORD]
@@ -74,12 +75,26 @@ def list_processes():
 
 def find_pids(exe_name):
     low = exe_name.lower()
-    return [p[0] for p in list_processes() if p[1].lower() == low]
+    return [p[0] for p in list_processes() if p[1].lower() == low and not process_exited(p[0])]
+
+
+def process_exited(pid):
+    """Exited processes may remain in Toolhelp snapshots while handles survive."""
+    if not IS_WINDOWS:
+        return False
+    handle = _k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == 87  # ERROR_INVALID_PARAMETER: no such pid
+    try:
+        code = wintypes.DWORD()
+        return bool(_k32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value != 259
+    finally:
+        _k32.CloseHandle(handle)
 
 
 def process_info(pid):
     """Thread count, working set, handles and start time for a pid, or None."""
-    if not IS_WINDOWS or not pid:
+    if not IS_WINDOWS or not pid or process_exited(pid):
         return None
     threads = None
     for p in list_processes():
@@ -190,7 +205,7 @@ def click_window(hwnd, x, y):
 def wait_for_exit(pid, timeout):
     end = time.time() + timeout
     while time.time() < end:
-        if pid not in [p[0] for p in list_processes()]:
+        if process_exited(pid) or pid not in [p[0] for p in list_processes()]:
             return True
         time.sleep(0.5)
     return False

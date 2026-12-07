@@ -13,12 +13,16 @@ Runs outside Fusion (standard library only):
 """
 
 import argparse
+import hashlib
+import subprocess
+import tempfile
 import collections
 import json
 import logging
 import logging.handlers
 import mimetypes
 import os
+import re
 import sys
 import threading
 import time
@@ -88,6 +92,7 @@ class Harness(object):
         self.addin_wait_s = 600         # how long a restart waits for the add-in to come back
         self.post_kill_sleep_s = 3.0
         self.ping_interval_s = 5.0
+        self.fusion_exit_timeout_s = 300
 
     # ------------------------------------------------------------------
     def _setup_log(self):
@@ -322,7 +327,7 @@ class Harness(object):
             if same and st.get("restart_requested"):
                 reason = "add-in requested restart: %s" % (st.get("restart_reason") or "health limits")
             elif same and st.get("state") not in ("stopped",) and age is not None \
-                    and age > float(sup.get("heartbeat_stale_s", 60)):
+                    and age > self._heartbeat_timeout(st):
                 reason = "add-in heartbeat stale for %.0fs (Fusion hung)" % age
             elif same and (st.get("ui_blocked_s") or 0) > float(
                     self.cfg.get("processing", {}).get("step_stuck_timeout_s", 900)):
@@ -344,6 +349,15 @@ class Harness(object):
             self.restart_fusion(reason)
         return reason
 
+    def _heartbeat_timeout(self, status):
+        # Native Fusion calls can hold Python's GIL, preventing even the
+        # background heartbeat and HTTP server from running. Allow an active
+        # operation its full step budget before declaring the process hung.
+        timeout = float(self.cfg.get("supervisor", {}).get("heartbeat_stale_s", 60))
+        if status.get("state") == "processing" and (status.get("component") or {}).get("step"):
+            timeout = max(timeout, float(self.cfg.get("processing", {}).get("step_stuck_timeout_s", 900)))
+        return timeout
+
     def restart_fusion(self, reason, wait=False):
         if self.restart_in_progress:
             raise HttpError(409, "restart already in progress")
@@ -363,7 +377,7 @@ class Harness(object):
             for pid in winproc.find_pids(self.fusion_exe):
                 self.event("info", "Terminating Fusion pid %d" % pid)
                 self.kill_fn(pid)
-                if not winproc.wait_for_exit(pid, 60):
+                if not winproc.wait_for_exit(pid, self.fusion_exit_timeout_s):
                     raise RuntimeError("Fusion pid %d did not exit" % pid)
             time.sleep(self.post_kill_sleep_s)
             self.launch_fn()
@@ -458,6 +472,88 @@ class Harness(object):
         if rep is None:
             raise HttpError(404, "no report")
         return rep
+
+    def drawings(self, folder, name):
+        report = self.report(folder, name)
+        checkpoint = report.get("checkpoint") or {}
+        components = report.get("components") or list((checkpoint.get("components") or {}).values())
+        items = []
+        for component in components:
+            relative = component.get("pdf") or component.get("diagnostic_pdf")
+            if not relative or not str(relative).lower().endswith(".pdf"):
+                continue
+            available = True
+            try:
+                self.output_file(relative)
+            except HttpError:
+                available = False
+            review = not component.get("pdf") or component.get("status") != "done"
+            items.append({"id": component.get("id", "?"), "type": component.get("type", ""),
+                          "series_id": component.get("series_id", ""), "status": component.get("status"),
+                          "review_required": review, "available": available,
+                          "warning_count": len(component.get("warnings") or []),
+                          "message": component.get("error") or "",
+                          "file": str(relative).replace("\\", "/") if available else None,
+                          "url": "/files/output/" + urllib.request.quote(str(relative).replace("\\", "/"), safe="/") if available else None})
+        relative_folder = (report.get("outputs") or {}).get("folder") or (report.get("summary") or {}).get("output_dir") or checkpoint.get("output_folder")
+        output_folder = ""
+        if relative_folder:
+            candidate = os.path.realpath(os.path.join(self.paths.output, relative_folder))
+            base = os.path.realpath(self.paths.output)
+            if candidate == base or candidate.startswith(base + os.sep):
+                output_folder = candidate
+        return {"order_id": report.get("order_id") or checkpoint.get("order_id") or name,
+                "drawings": items, "output_folder": output_folder,
+                "accepted_count": sum(item["available"] and not item["review_required"] for item in items),
+                "review_count": sum(item["review_required"] for item in items)}
+
+    def drawing_preview(self, relative, page=0):
+        full = self.output_file(relative)
+        if not full.lower().endswith(".pdf"):
+            raise HttpError(400, "not a PDF drawing")
+        try:
+            page = int(page)
+        except (TypeError, ValueError):
+            raise HttpError(400, "invalid page")
+        if page < 0 or page > 9999:
+            raise HttpError(400, "invalid page")
+        stat = os.stat(full)
+        key = hashlib.sha256((full + str(stat.st_mtime_ns) + str(stat.st_size)).encode()).hexdigest()
+        cache = os.path.join(self.paths.state, "drawing_previews")
+        os.makedirs(cache, exist_ok=True)
+        image_name = "%s-%d.png" % (key, page)
+        image_path = os.path.join(cache, image_name)
+        metadata_path = os.path.join(cache, key + ".json")
+        metadata = read_json(metadata_path) or {}
+        if not os.path.isfile(image_path) or not metadata:
+            extractor = self.cfg.get("processing", {}).get("pdf_text_extractor")
+            command = list(extractor[:-1]) if isinstance(extractor, list) and extractor and os.path.basename(extractor[-1]) == "pdf_text.py" else [sys.executable]
+            helper = os.path.join(self.root, "scripts", "render_pdf.py")
+            handle, temporary = tempfile.mkstemp(suffix=".png", dir=cache)
+            os.close(handle)
+            try:
+                result = subprocess.run(command + [helper, full, temporary, "--page", str(page)],
+                                        capture_output=True, timeout=45,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                if result.returncode:
+                    raise HttpError(503, "Drawing preview unavailable. Run setup_pc.bat or install requirements.txt; the original PDF can still open in a new tab.")
+                metadata = json.loads(result.stdout.decode("utf-8"))
+                os.replace(temporary, image_path)
+                write_json_atomic(metadata_path, {"pages": metadata["pages"]})
+            except (OSError, subprocess.TimeoutExpired, ValueError, KeyError) as exc:
+                raise HttpError(503, "Could not render drawing preview: %s" % exc)
+            finally:
+                if os.path.exists(temporary):
+                    os.remove(temporary)
+        return {"image_url": "/files/previews/" + image_name, "page": page, "pages": metadata["pages"]}
+
+    def preview_file(self, name):
+        if not re.fullmatch(r"[a-f0-9]{64}-\d+\.png", name):
+            raise HttpError(404, "not found")
+        path = os.path.join(self.paths.state, "drawing_previews", name)
+        if not os.path.isfile(path):
+            raise HttpError(404, "not found")
+        return path
 
     def preview(self, content):
         data = _parse_content(content)
@@ -715,6 +811,8 @@ class Harness(object):
             "drilling": D,
             "splice": {"flip_text": gcode.FLIP_TEXT, "rotate_text": gcode.ROTATE_TEXT,
                        "strip_numbered_m30": bool(cam.get("strip_numbered_m30", False)),
+                       "number_m0": bool(cam.get("number_m0", True)),
+                       "toolchange_before_m0": str(cam.get("toolchange_before_m0") or ""),
                        "post_processor": cam.get("post_processor"),
                        "counter_start": cam.get("program_counter_start", 1001)},
             "naming": {"templates": namer.templates, "placeholders": list(naming_mod.PLACEHOLDERS),
@@ -882,6 +980,8 @@ def make_handler(h):
                 if method == "GET" and path.startswith("/files/output/"):
                     full = h.output_file(path[len("/files/output/"):])
                     return self._file(full, os.path.basename(full))
+                if method == "GET" and path.startswith("/files/previews/"):
+                    return self._file(h.preview_file(path[len("/files/previews/"):]))
                 body = self._body() if method in ("POST", "PUT") else None
                 if method in ("POST", "PUT"):
                     _check_same_site(self.headers)     # after reading: a clean 415/403, not a reset
@@ -905,6 +1005,10 @@ def route(h, method, path, q, body):
             return {"orders": h.orders(q.get("folder", "done"))}
         if path == "/api/orders/report":
             return h.report(q.get("folder", ""), q.get("name", ""))
+        if path == "/api/orders/drawings":
+            return h.drawings(q.get("folder", ""), q.get("name", ""))
+        if path == "/api/orders/drawing-preview":
+            return h.drawing_preview(q.get("file", ""), q.get("page", 0))
         if path == "/api/config":
             return h.reload_config()
         if path == "/api/docs":

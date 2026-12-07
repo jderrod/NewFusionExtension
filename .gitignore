@@ -9,6 +9,11 @@ machine_drops/
 network_mirror/
 logs/
 state/
+tmp/
+scenario_drawings/
+.venv/
+offline_wheels/
+addin/NewFusionExtension/nfe_home.txt
 
 # Backups written by the dashboard (toolpath tables reset, etc.)
 *.bak

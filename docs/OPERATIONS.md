@@ -12,6 +12,9 @@ How to install, run, configure and troubleshoot NFE. Technical background:
   in to the hub configured in `hub.name` (default `Nikorohmz`).
 * Python 3 with the `py` launcher (the harness uses only the standard library).
   The add-in itself runs on Fusion's bundled Python.
+* `pypdf` for PDF validation and `pypdfium2` for drawing previews (`pip install -r requirements.txt`).
+  Node.js and npm are not required. For a second or locked-down PC, follow
+  [Moving to another PC](MOVING_TO_ANOTHER_PC.md), including offline installation.
 * The project folder (this repository). Its location is the "project root";
   `config/`, `dropbox/`, `output/`, `state/` and `logs/` live in it.
 
@@ -113,6 +116,11 @@ harness, but then nobody restarts Fusion after a crash or a health request.
     `supervisor.auto_restart_fusion` to `config.json`.
 
 ### 4.3 Orders
+
+Use the order-number/filename search, then click **Drawings** on an order row to
+browse its component PDFs in the embedded viewer. Available PDFs can also open
+in a new tab; diagnostic PDFs are clearly marked **Needs review**. Drawings from
+completed components are available even while an order is still processing.
 
 * **Add an order**: drop or pick one or more JSON files. Each is checked
   (`POST /api/orders/preview`) and shown with the model and drawing each

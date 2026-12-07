@@ -25,6 +25,7 @@ import traceback
 
 from . import naming as naming_mod
 from . import rules as rules_mod
+from . import pdfcheck
 from .dropbox import Dropbox
 from .orders import OrderError, load_order_file, safe_name
 from .orders import ParamValue
@@ -589,6 +590,9 @@ class Engine(object):
                 len(bad), "; ".join("%s (%s)" % (a["name"], a.get("message")) for a in bad[:5])))
         yield None                   # let Fusion finish the recompute
         res["warnings"].extend(ops.model_warnings(model))
+        if P.get("fail_on_model_warnings") and any(
+                w.startswith("timeline ") for w in res["warnings"]):
+            raise ComponentError("model has timeline warnings/errors; drawing export withheld")
 
         # 3. save the model (new cloud version)
         if P.get("save_model", True):
@@ -613,6 +617,11 @@ class Engine(object):
         # 4. drilling + manufacture read the recomputed model values
         order_values = {k: pv.value for k, pv in values.items()}
         model_values = ops.read_values(model)
+        invalid_fields = [name for name, value in model_values.items()
+                          if isinstance(value, str) and "invalidinput" in "".join(value.lower().split())]
+        if P.get("fail_on_model_warnings") and invalid_fields:
+            raise ComponentError("model reports INVALID INPUT in %s; manufacturing and drawing withheld" %
+                                 ", ".join(invalid_fields))
         self._drilling(order, comp, cfg, model_values, order_values, res)
         yield from self._manufacture(order, comp, cfg, model, model_values, order_values, res, ctx)
 
@@ -633,19 +642,56 @@ class Engine(object):
         ops.activate(drawing)
         info = ops.update_drawing(drawing, model)
         res["drawing_references"] = info
-        yield self._wait(lambda: ops.drawing_up_to_date(drawing, model),
+        ready_since = [None]
+
+        def drawing_ready():
+            if not ops.drawing_up_to_date(drawing, model):
+                ready_since[0] = None
+                return False
+            if ready_since[0] is None:
+                ready_since[0] = self.clock()
+            return self.clock() - ready_since[0] >= float(P.get("drawing_settle_s", 2.0))
+
+        yield self._wait(drawing_ready,
                          P.get("drawing_update_timeout_s", 180), "drawing to reference the new model version", res)
-        yield Sleep(P.get("drawing_settle_s", 2.0))
 
         # 5. PDF
+        current_warnings = ops.model_warnings(model)
+        res["warnings"].extend(w for w in current_warnings if w not in res["warnings"])
+        if P.get("fail_on_model_warnings") and current_warnings:
+            raise ComponentError("model has timeline warnings/errors before export; PDF withheld")
         self._step(res, "export_pdf")
         final = os.path.join(out_dir, self._order_ctx["namer"].drawing_pdf(comp.id, comp.type, comp.series_id))
         partial = os.path.join(out_dir, "_partial_" + os.path.basename(final))
         if os.path.exists(partial):
             os.remove(partial)
-        ops.activate(drawing)
-        ops.export_pdf(drawing, partial)
-        yield self._wait(lambda: _pdf_ready(partial), P.get("export_timeout_s", 300), "PDF file", res)
+        attempts = int(P.get("drawing_export_attempts", 3)) if P.get("validate_pdf_identity") else 1
+        for attempt in range(max(1, attempts)):
+            ops.activate(drawing)
+            ops.export_pdf(drawing, partial)
+            yield self._wait(lambda: _pdf_ready(partial), P.get("export_timeout_s", 300), "PDF file", res)
+            check = {"ok": ops.drawing_up_to_date(drawing, model), "missing": []}
+            if check["ok"] and P.get("validate_pdf_identity"):
+                check = pdfcheck.validate_identity(partial, P.get("pdf_text_extractor"),
+                                                   order.order_id, "1-%s-%s" % (comp.id, order.order_id),
+                                                   comp.series_id)
+            res["pdf_validation"] = dict(check, attempt=attempt + 1)
+            res.setdefault("pdf_validation_attempts", []).append(dict(res["pdf_validation"]))
+            if check["ok"]:
+                break
+            if attempt + 1 >= max(1, attempts):
+                res["diagnostic_pdf"] = os.path.relpath(partial, self.paths.output).replace("\\", "/")
+                raise ComponentError("drawing validation failed; PDF withheld: " +
+                                     (", ".join(check["missing"]) or "model reference changed during export"))
+            self.state.event("warn", "PDF validation failed; refreshing and retrying (%d/%d): %s" %
+                             (attempt + 1, attempts, ", ".join(check["missing"]) or "model reference changed"),
+                             component=comp.id)
+            yield None
+            ops.update_drawing(drawing, model)
+            ready_since[0] = None
+            yield self._wait(drawing_ready, P.get("drawing_update_timeout_s", 180),
+                             "stable drawing references before export retry", res)
+            os.remove(partial)
         os.replace(partial, final)
         res["pdf"] = os.path.relpath(final, self.paths.output).replace("\\", "/")
         res["pdf_bytes"] = os.path.getsize(final)
@@ -827,7 +873,9 @@ class Engine(object):
         g57_first = (profile.get("splice") or {}).get("g57_before_g59", True)
         ordered = gcode.order_sections(sections, g57_before_g59=g57_first, explicit_sequence=True)
         text = gcode.build_program(ordered, g57_before_g59=False,
-                                   strip_numbered_m30=bool(C.get("strip_numbered_m30", False)))
+                                   strip_numbered_m30=bool(C.get("strip_numbered_m30", False)),
+                                   number_m0=bool(C.get("number_m0", True)),
+                                   toolchange=str(C.get("toolchange_before_m0") or ""))
         final = os.path.join(out_dir, self._order_ctx["namer"].gcode(comp.id, comp.type, comp.series_id))
         gcode.write_program(final, text)
         tp["result"] = "%d setup(s) spliced" % len(ordered)
@@ -852,7 +900,8 @@ class Engine(object):
         outputs = {"folder": os.path.basename(out_dir)}
         D = config_mod.deep_merge(drilling.DRILLING_DEFAULTS, cfg.get("drilling") or {})
         drilled = [(c.type, results[c.id]["drilling"]) for c, _ in plan
-                   if isinstance(results.get(c.id), dict) and results[c.id].get("drilling")]
+                   if isinstance(results.get(c.id), dict) and results[c.id].get("status") == "done"
+                   and results[c.id].get("drilling")]
         compiled = drilling.compile_order(order.order_id, drilled) if D.get("enabled", True) and drilled else None
         if compiled is not None:
             dpath = os.path.join(out_dir, namer.drilling())
@@ -868,6 +917,8 @@ class Engine(object):
             if not dest:
                 continue
             for c, _ in plan:
+                if (results.get(c.id) or {}).get("status") != "done":
+                    continue
                 rel = (results.get(c.id) or {}).get(key)
                 if rel:
                     try:

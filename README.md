@@ -69,6 +69,11 @@ NewFusionExtension/
 
 ## Setup
 
+**No Node.js or npm is required.** For a second PC (including offline dependency
+installation), follow [Moving to another PC](docs/MOVING_TO_ANOTHER_PC.md).
+With standalone Python installed, run `py -3 -m pip install -r requirements.txt`
+and `py -3 scripts/configure_pc.py` before starting Fusion and the harness.
+
 1. `powershell -ExecutionPolicy Bypass -File scripts\install_addin.ps1`
    (links the add-in into `%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns`).
 2. Start Fusion. The add-in loads automatically (`runOnStartup`). The first

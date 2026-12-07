@@ -73,6 +73,7 @@ Design rules visible throughout the code:
 | `nfe/addin_main.py` | `AddinApp`: wires config, paths, logging, `StateStore`, `FusionOps`, `Engine`, `ApiServer`; runs the `nfe-heartbeat` and `nfe-inbox` threads; implements `/api/dev/exec` (`_dev_exec`) and optional harness auto-launch (`_maybe_launch_harness`). |
 | `nfe/engine.py` | `Engine`: the cooperative state machine (`Task`, `Sleep`, `WaitFor`), order and component workflow (incl. `_drilling`, `_manufacture`, `_finalize_outputs`), model cache with stale version guard, garbage collection, checkpoints, health checks, readiness gate, lookup retry, cross-thread request queue (`submit`). |
 | `nfe/ops_base.py` | `Ops`: the interface between the engine and Fusion. `OpsError`. |
+| `nfe/pdfcheck.py` | Runs an external PDF text extractor and validates the printed order, component tag, and series before publishing a provisional drawing. |
 | `nfe/fusion_ops.py` | `FusionOps(Ops)`: implementation on the real Fusion API (documents, parameters, computed values, saves, drawing references, PDF export, MANUFACTURE workspace, CAM suppression/generation/posting, hub browsing, model inspection). |
 | `nfe/cam_rules.py` | Toolpath tables engine: `validate_profile`, `collect_values`, `plan`, `resolve_actions` (tolerant setup/operation name matching), `explain`, `render_markdown`. |
 | `nfe/cam_defaults.py` | `DEFAULT_PROFILES`: built-in toolpath tables for 3X8X doors, 3X82 stiles, 3X86 stiles and 3X8X panels (with review notes where old documents disagree). |
@@ -326,7 +327,7 @@ start time and duration, and published as `status.component`.
 | 3c | `manufacture_workspace` | `activate(model)`, `activate_workspace("cam")` (if `cam.switch_workspace`), `cam_state`, `resolve_actions` (exact then normalized name matching), `cam_prepare`: unsuppress the chosen setups, set each operation's suppression. | — | `model ... has no manufacturing setups`, `setup(s) not found in the model: ...` |
 | 3d | `generate_toolpaths` | `cam_generate` on the active operations of the chosen setups; wait for the future; `cam_problems` (errors fail, warnings are recorded). | `WaitFor` "toolpath generation", `cam.generate_timeout_s` = 300 | `toolpaths not generated: ...`, timeout |
 | 3e | `post_process` | One `CAM.postProcess` per setup with `cam.post_processor` into `<run folder>/_nc/<component>/<program>.nc`; program numbers from `gcode.ProgramCounter` (`state/nc_program_counter.txt`, seeded from the old counter). `yield` between posts. | — | `post processor not found`, `post processing ... produced no file` |
-| 3f | `splice_gcode` | `gcode.order_sections` (G57 before G59, stable), `gcode.build_program` (M0 + FLIP / ROTATE blocks, N renumbering, CRLF; numbered `M30` kept unless `cam.strip_numbered_m30`), `write_program` to `naming.gcode`; `_nc` removed unless `cam.keep_nc_sections`; back to DESIGN. Records `gcode`, `gcode_bytes`, `toolpaths.splice`. | — | — |
+| 3f | `splice_gcode` | `gcode.order_sections` (G57 before G59, stable), `gcode.build_program` (M0 + FLIP / ROTATE blocks, N renumbering, CRLF; numbered `M30` kept unless `cam.strip_numbered_m30`; `M0` numbered unless `cam.number_m0` is false; `cam.toolchange_before_m0` (`M28`) written just before each `M0`), `write_program` to `naming.gcode`; `_nc` removed unless `cam.keep_nc_sections`; back to DESIGN. Records `gcode`, `gcode_bytes`, `toolpaths.splice`. | — | — |
 | 4 | `open_drawing` | Rule without drawing: fail (`missing_drawing_policy: fail`, default) or warn and finish the component without a PDF. Otherwise `_resolve` the drawing, reuse an open copy or open it, `Sleep(drawing_settle_s)`. | `drawing_settle_s` = 2.0 | `no drawing configured for rule ...` |
 | 5 | `update_drawing` | `activate`; `update_drawing(drawing, model)`: checks the drawing references the model's lineage, presses `updateAllReferences()` only if a reference is out of date or `drawing.isUpToDate` is false, then `getLatestVersion()` on references still out of date. Stores `drawing_references` (`before`, `after`, `updated`). Waits for `drawing_up_to_date`: the model reference is not out of date, its version is at least the model document's version, and the drawing is up to date (nudging `getLatestVersion` while not). Then `Sleep(drawing_settle_s)`. | `WaitFor` "drawing to reference the new model version", `drawing_update_timeout_s` = 180 | `drawing ... does not reference model ...`, timeout |
 | 6 | `export_pdf` | Name from `naming.drawing_pdf`. Delete an old `_partial_<name>.pdf`; `activate`; `export_pdf(drawing, partial)` (all sheets, `openPDF=False`, `useLineWeights=True`); wait until the file is at least 64 bytes and starts with `%PDF-`; `os.replace` to the final name; record `pdf` (relative to output) and `pdf_bytes`. | `WaitFor` "PDF file", `export_timeout_s` = 300 | `... is not a drawing document`, `PDF export returned False`, timeout |
@@ -739,7 +740,7 @@ and the heartbeat is younger than 30 s.
 | `supervisor.auto_restart_fusion` is false, or a restart is in progress | no action |
 | less than `supervisor.restart_cooldown_s` (300) since the last restart ended | no action |
 | Fusion running, add-in pid matches, `restart_requested` | restart: `add-in requested restart: <reason>` |
-| Fusion running, pid matches, state not `stopped`, heartbeat older than `supervisor.heartbeat_stale_s` (60) | restart: `add-in heartbeat stale for Ns (Fusion hung)` |
+| Fusion running, pid matches, state not `stopped`, heartbeat older than `supervisor.heartbeat_stale_s` (60 when idle; at least `processing.step_stuck_timeout_s`, 900, during a component step) | restart: `add-in heartbeat stale for Ns (Fusion hung)` |
 | Fusion running, pid matches, `ui_blocked_s > processing.step_stuck_timeout_s` (900) | restart: `Fusion UI thread blocked for Ns in step <step>` |
 | Fusion not running, the harness had seen it running with the add-in, and state is not `stopped` | restart: `Fusion is not running (crashed while add-in state was ...)` |
 | Fusion not running after a normal close (`AddinApp.stop` wrote state `stopped`) | no action |
@@ -888,6 +889,8 @@ through `PUT /api/config`, which deep-merges over the defaults, validates
 | `cam.switch_workspace` | `true` | Activate MANUFACTURE for CAM and DESIGN afterwards. |
 | `cam.keep_nc_sections` | `false` | Keep the per-setup `.nc` files in `_nc/`. |
 | `cam.strip_numbered_m30` | `false` | Remove each section's numbered `N### M30` (old behaviour keeps it; to be confirmed with the Stratos control). |
+| `cam.number_m0` | `true` | Write the stop between sections as `N### M0`, numbered in the N10, N15, ... series. `false` writes a bare `M0` as the old pipeline did. |
+| `cam.toolchange_before_m0` | `"M28"` | Code written on its own line just before each `M0` stop, so the machine moves to its tool change position before the operator flips / rotates the part. Numbered like the stop. `""` leaves it out. Must be one line. |
 
 ### `drilling`
 
@@ -935,9 +938,13 @@ stile_3086 1/4), `y_param` (`hinge_hole_x_dist`).
 | `processing.open_timeout_s` | `600` | Validated as a positive number but not used by the engine (document opens are synchronous calls). |
 | `processing.save_timeout_s` | `300` | Timeout for model and drawing cloud saves. |
 | `processing.drawing_update_timeout_s` | `180` | Timeout for the drawing to reference the new model version. |
-| `processing.drawing_settle_s` | `2.0` | Sleep after opening the drawing and after its references are up to date. |
+| `processing.drawing_settle_s` | `2.0` | Sleep after opening the drawing, then require references to remain current for this interval before export; a failed readiness check resets the interval. |
 | `processing.model_settle_s` | `20.0` | Minimum time between a model's save completing and the next change to the same model (section 12.5). `0` = no wait. |
 | `processing.export_timeout_s` | `300` | Timeout for the PDF file to appear. |
+| `processing.drawing_export_attempts` | `3` | Maximum refresh/export attempts when PDF identity validation is enabled. Failed provisional PDFs are withheld; the final failed candidate is retained as `diagnostic_pdf` in the component report. |
+| `processing.validate_pdf_identity` | `false` | Require the printed order ID, component tag, and series and reject printed `INVALID INPUT` notes before publishing. This detects stale labels and explicit invalid-input notes, not dimension attachment accuracy. Failed components are excluded from machine drops and compiled drilling. |
+| `processing.pdf_text_extractor` | `""` | Executable path or command list compatible with `pdftotext -enc UTF-8 input.pdf -`. `auto` locates a project venv or installed Python and the helper relative to the checkout. `scripts/configure_pc.py` instead binds the current PC's selected interpreter. `scripts/pdf_text.py` uses external Python with pypdf. |
+| `processing.fail_on_model_warnings` | `false` | Withhold drawings when a model has timeline warnings/errors after parameter application; computed text parameters reporting `INVALID INPUT` also block manufacturing. |
 | `processing.step_stuck_timeout_s` | `900` | Harness restarts Fusion when one tick (`ui_blocked_s`) blocks longer than this. |
 
 ### `health`
@@ -954,7 +961,7 @@ stile_3086 1/4), `y_param` (`hinge_hole_x_dist`).
 | Key | Default | Meaning |
 |---|---|---|
 | `supervisor.auto_restart_fusion` | `true` | Allow the harness to restart Fusion automatically. |
-| `supervisor.heartbeat_stale_s` | `60` | Heartbeat age treated as a hang; also the dashboard's "add-in online" threshold. |
+| `supervisor.heartbeat_stale_s` | `60` | Idle heartbeat hang threshold and dashboard online threshold. While processing a component step, the hang threshold is at least `processing.step_stuck_timeout_s` (900): native Fusion calls may prevent Python heartbeats until they return. |
 | `supervisor.restart_cooldown_s` | `300` | Minimum time between automatic restarts (from the end of the previous one). |
 | `supervisor.dismiss_dialogs` | `true` | Answer the Fusion dialogs listed in `dialog_actions` (section 12.5). |
 | `supervisor.dialog_actions` | `Upload Error` → click at 0.912, 0.8125 (the Open button); `Fusion360` → close | One entry per dialog window title: `{"title", "action": "click" | "close", "x", "y"}` with x, y as fractions of the dialog's width and height. |

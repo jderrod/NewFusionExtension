@@ -285,6 +285,80 @@ class SpliceTests(TmpDirCase):
         self.assertEqual(out[:2], ["%", "O1001"])
         self.assertNotIn("O1002", out)
 
+    def test_numbered_m0(self):
+        a = fake_post(1001, ["G57", "G0 X1"])
+        b = fake_post(1002, ["G59", "G0 X2"])
+        c = fake_post(1003, ["G59", "G0 X3"])
+        out = gcode.splice([("A G57", a), ("B G59", b), ("C G59", c)], number_m0=True)
+        self.assertNotIn("M0", out)
+        stops = [i for i, l in enumerate(out) if re.match(r"N\d+ M0$", l)]
+        self.assertEqual(len(stops), 2)
+        for i in stops:
+            self.assertEqual(out[i + 1:i + 6], ["", "(******************)", out[i + 3],
+                                                "(******************)", ""])
+            self.assertTrue(out[i + 3].startswith("(NEW SETUP, "))
+        # the stop takes its place in one continuous N10, N15, ... series
+        nums = [int(re.match(r"N(\d+)", l).group(1)) for l in out if re.match(r"N\d+\s", l)]
+        self.assertEqual(nums, list(range(10, 10 + 5 * len(nums), 5)))
+        self.assertEqual(out[stops[0] - 1], "N20 M30")                  # old numbered M30 kept
+        self.assertEqual(out[stops[0]], "N25 M0")
+        self.assertEqual(out[stops[0] + 6], "N30 G59")
+
+    def test_numbered_m0_with_strip_numbered_m30(self):
+        a = fake_post(1001, ["G57", "G0 X1"])
+        b = fake_post(1002, ["G59", "G0 X2"])
+        out = gcode.splice([("A G57", a), ("B G59", b)], number_m0=True, strip_numbered_m30=True)
+        i = out.index("N20 M0")
+        self.assertEqual(out[i - 1], "N15 G0 X1")
+        self.assertEqual(out[i + 6:], ["N25 G59", "N30 G0 X2", "M30", "%"])
+
+    def test_numbered_m0_is_the_only_change(self):
+        # Same program as the old splicer, with the M0 numbered and the rest renumbered.
+        rng = random.Random(7)
+        for _ in range(30):
+            secs = [(rng.choice(["A G57", "B G59", "C"]), fake_post(1001 + k, ["G90", "G0 X%d" % k]))
+                    for k in range(rng.randint(1, 5))]
+            old = gcode.stitch(secs)
+            expected = gcode.renumber(["N0 M0" if l == "M0" else l for l in old])
+            self.assertEqual(gcode.splice(secs, number_m0=True), expected)
+            self.assertEqual(gcode.build_program(secs, number_m0=True),
+                             gcode.EOL.join(gcode.renumber(
+                                 ["N0 M0" if l == "M0" else l
+                                  for l in gcode.stitch(gcode.order_sections(secs))])) + gcode.EOL)
+
+    def test_toolchange_before_m0(self):
+        # M28 (tool change position) goes right before every stop, numbered with the rest.
+        a = fake_post(1001, ["G57", "G0 X1"])
+        b = fake_post(1002, ["G59", "G0 X2"])
+        c = fake_post(1003, ["G59", "G0 X3"])
+        out = gcode.splice([("A G57", a), ("B G59", b), ("C G59", c)], number_m0=True,
+                           strip_numbered_m30=True, toolchange="M28")
+        stops = [i for i, l in enumerate(out) if re.match(r"N\d+ M0$", l)]
+        self.assertEqual(len(stops), 2)
+        for i in stops:
+            self.assertTrue(re.match(r"N\d+ M28$", out[i - 1]), out[i - 1])
+        self.assertEqual(sum(1 for l in out if l.endswith("M28")), 2)
+        i = out.index("N20 M28")
+        self.assertEqual(out[i - 1], "N15 G0 X1")
+        self.assertEqual(out[i + 1], "N25 M0")
+        self.assertEqual(out[i + 7], "N30 G59")
+        nums = [int(re.match(r"N(\d+)", l).group(1)) for l in out if re.match(r"N\d+\s", l)]
+        self.assertEqual(nums, list(range(10, 10 + 5 * len(nums), 5)))
+
+    def test_toolchange_before_m0_variants(self):
+        a = fake_post(1001, ["G57", "G0 X1"])
+        b = fake_post(1002, ["G59", "G0 X2"])
+        secs = [("A G57", a), ("B G59", b)]
+        # bare (unnumbered) stop -> bare code too
+        out = gcode.splice(secs, toolchange="M28")
+        self.assertEqual(out[out.index("M0") - 1], "M28")
+        # empty / whitespace -> same program as without the option
+        for empty in ("", "  ", None):
+            self.assertEqual(gcode.splice(secs, number_m0=True, toolchange=empty),
+                             gcode.splice(secs, number_m0=True))
+        # one section -> no stop, so no tool change move either
+        self.assertNotIn("M28", " ".join(gcode.splice([("A G57", a)], toolchange="M28")))
+
     def test_transitions(self):
         cases = [("A G57", "B G57", "FLIP PART"), ("A G57", "B G59", "ROTATE PART 180"),
                  ("A G59", "B G57", "ROTATE PART 180"), ("A G59", "B G59", "FLIP PART"),

@@ -1,9 +1,11 @@
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -127,12 +129,71 @@ class HarnessRoutes(unittest.TestCase):
         self.assertEqual(lst["orders"][0]["summary"]["status"], "ok")
         st, rep = self.call("GET", "/api/orders/report?folder=done&name=cyc.json")
         pdf = rep["components"][0]["pdf"]
+        st, gallery = self.call("GET", "/api/orders/drawings?folder=done&name=cyc.json")
+        self.assertEqual(st, 200)
+        self.assertEqual(gallery["accepted_count"], 1)
+        self.assertEqual(gallery["review_count"], 0)
+        self.assertTrue(gallery["drawings"][0]["available"])
+        self.assertEqual(gallery["drawings"][0]["id"], "D1")
+        self.assertEqual(self.call("GET", gallery["drawings"][0]["url"])[0], 200)
         st, raw = self.call("GET", "/files/output/" + urllib.request.quote(pdf))
         self.assertEqual(st, 200)
         self.assertTrue(raw.startswith(b"%PDF"))
         st, _ = self.call("POST", "/api/orders/requeue", {"folder": "done", "name": "cyc.json"})
         self.assertEqual(st, 200)
         self.assertTrue(os.path.isfile(os.path.join(self.sb.paths.inbox, "cyc.json")))
+
+    def test_drawings_gallery_marks_review_and_unavailable_files(self):
+        """The gallery exposes diagnostic PDFs as needing review and never links missing or escaped paths."""
+        os.makedirs(os.path.join(self.sb.paths.output, "run", "review_required"))
+        with open(os.path.join(self.sb.paths.output, "run", "review_required", "S2.pdf"), "wb") as stream:
+            stream.write(b"%PDF-1.7\nreview")
+        write_json_atomic(os.path.join(self.sb.paths.failed, "trial.report.json"), {
+            "order_id": "TRIAL", "outputs": {"folder": "run"}, "components": [
+                {"id": "S2", "status": "failed", "diagnostic_pdf": "run/review_required/S2.pdf", "error": "INVALID INPUT"},
+                {"id": "S3", "status": "done", "pdf": "run/missing.pdf"},
+                {"id": "S4", "status": "failed", "diagnostic_pdf": "../config/secret.pdf"},
+            ]})
+        status, gallery = self.call("GET", "/api/orders/drawings?folder=failed&name=trial.json")
+        self.assertEqual(status, 200)
+        self.assertEqual(gallery["review_count"], 2)
+        self.assertTrue(gallery["drawings"][0]["review_required"])
+        self.assertTrue(gallery["drawings"][0]["available"])
+        self.assertEqual(self.call("GET", gallery["drawings"][0]["url"])[0], 200)
+        self.assertFalse(gallery["drawings"][1]["available"])
+        self.assertIsNone(gallery["drawings"][1]["url"])
+        self.assertIsNone(gallery["drawings"][2]["url"])
+
+    def test_processing_drawings_gallery_uses_completed_checkpoint_components(self):
+        """Completed component PDFs are browsable while the rest of an order is still processing."""
+        with open(os.path.join(self.sb.paths.output, "D1.pdf"), "wb") as stream:
+            stream.write(b"%PDF-1.7\nready")
+        write_json_atomic(os.path.join(self.sb.paths.processing, "trial.state.json"), {
+            "order_id": "TRIAL", "components": {"D1": {"id": "D1", "status": "done", "pdf": "D1.pdf"},
+                                                  "D2": {"status": "in_progress"}}})
+        status, gallery = self.call("GET", "/api/orders/drawings?folder=processing&name=trial.json")
+        self.assertEqual(status, 200)
+        self.assertEqual(gallery["order_id"], "TRIAL")
+        self.assertEqual([drawing["id"] for drawing in gallery["drawings"]], ["D1"])
+
+    def test_rendered_preview_is_cached_and_confined_to_output(self):
+        """Rendered page images are cached; preview URLs cannot expose files outside output."""
+        with open(os.path.join(self.sb.paths.output, "drawing.pdf"), "wb") as stream:
+            stream.write(b"%PDF-placeholder")
+        def render(command, **kwargs):
+            with open(command[-3], "wb") as stream:
+                stream.write(b"\x89PNG\r\n\x1a\n")
+            return subprocess.CompletedProcess(command, 0, b'{"pages":2,"page":0}', b"")
+        with mock.patch.object(server.subprocess, "run", side_effect=render) as renderer:
+            status, preview = self.call("GET", "/api/orders/drawing-preview?file=drawing.pdf&page=0")
+            self.assertEqual(status, 200)
+            self.assertEqual(preview["pages"], 2)
+            self.assertEqual(self.call("GET", preview["image_url"])[1], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(self.call("GET", "/api/orders/drawing-preview?file=drawing.pdf&page=0")[0], 200)
+            self.assertEqual(renderer.call_count, 1)
+        self.assertEqual(self.call("GET", "/api/orders/drawing-preview?file=../config/config.json")[0], 404)
+        self.assertEqual(self.call("GET", "/files/previews/../status.json")[0], 404)
+        self.assertEqual(self.call("GET", "/api/orders/drawing-preview?file=drawing.pdf&page=-1")[0], 400)
 
     def test_output_path_traversal_blocked(self):
         """`..%2F`, plain `../`, `%2E%2E` sequences under `/files/output/` and
@@ -233,6 +294,22 @@ class SupervisorPolicy(unittest.TestCase):
         self.status(state="stopped")                     # user closed Fusion normally
         self.assertIsNone(self.h.check_policies())
 
+    def test_native_step_gets_full_timeout(self):
+        """A silent native drawing open gets the step budget, then restarts."""
+        self.h.fusion = {"running": True, "pid": 4242}
+        self.status(heartbeat_at=time.time() - 120, component={"step": "open_drawing"})
+        self.assertIsNone(self.h.check_policies())
+        self.status(heartbeat_at=time.time() - 1000, component={"step": "open_drawing"})
+        self.assertIn("heartbeat stale", self.h.check_policies())
+        self.wait_restart()
+
+    def test_idle_still_uses_short_heartbeat_timeout(self):
+        """An idle add-in does not receive the native operation grace period."""
+        self.h.fusion = {"running": True, "pid": 4242}
+        self.status(state="idle", heartbeat_at=time.time() - 120)
+        self.assertIn("heartbeat stale", self.h.check_policies())
+        self.wait_restart()
+
     def test_disabled_and_rate_limited(self):
         """`auto_restart_fusion = false` suppresses a requested restart; with 6 restarts
         already recorded in the last hour (`MAX_RESTARTS_PER_HOUR`) no restart happens
@@ -246,6 +323,20 @@ class SupervisorPolicy(unittest.TestCase):
             self.h.restarts.append({"at": time.time(), "reason": "x", "result": "ok"})
         self.assertIsNone(self.h.check_policies())
 
+
+
+class ProcessExitDetection(unittest.TestCase):
+    @unittest.skipUnless(server.winproc.IS_WINDOWS, "Windows process API")
+    def test_exited_process_retained_in_snapshot(self):
+        """A terminated process retained in a snapshot must not block a restart."""
+        with subprocess.Popen([sys.executable, "-c", "pass"]) as child:
+            child.wait(timeout=20)
+            self.assertTrue(server.winproc.process_exited(child.pid))
+            with mock.patch.object(server.winproc, "list_processes",
+                                   return_value=[(child.pid, "Fusion360.exe", 1, 0)]):
+                self.assertEqual(server.winproc.find_pids("Fusion360.exe"), [])
+                self.assertIsNone(server.winproc.process_info(child.pid))
+                self.assertTrue(server.winproc.wait_for_exit(child.pid, 1))
 
 
 class FusionDialogs(unittest.TestCase):

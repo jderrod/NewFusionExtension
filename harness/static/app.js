@@ -562,8 +562,13 @@
 
   // ------------------------------------------------------------------ orders
   document.querySelectorAll("#folder-seg button").forEach((b) => b.addEventListener("click", () => {
-    S.folder = b.dataset.f; S.selectedOrder = null; $("report").hidden = true; loadOrders();
+    S.folder = b.dataset.f; S.selectedOrder = null; $("report").hidden = true;
+    $("order-drawings").hidden = true; drawingRequest++; loadOrders();
   }));
+  let drawingRequest = 0, orderSearchTimer;
+  $("orders-search").addEventListener("input", () => {
+    clearTimeout(orderSearchTimer); orderSearchTimer = setTimeout(() => loadOrders(true), 150);
+  });
 
   async function loadOrders(quiet) {
     document.querySelectorAll("#folder-seg button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.f === S.folder)));
@@ -571,10 +576,11 @@
     try { data = await api("GET", "/api/orders?folder=" + S.folder); }
     catch (e) { if (!quiet) toast(e.message, true); return; }
     const t = $("orders-table");
-    const rows = data.orders;
+    const query = $("orders-search").value.trim().toLowerCase();
+    const rows = data.orders.filter((o) => (o.name + " " + ((o.summary || {}).order_id || "")).toLowerCase().includes(query));
     if (!rows.length) {
       const msgs = { inbox: "The inbox is empty.", processing: "Nothing is being processed.", done: "No finished orders yet.", failed: "No failed orders." };
-      t.replaceChildren(el("tbody", null, el("tr", null, el("td", { class: "empty", text: msgs[S.folder] }))));
+      t.replaceChildren(el("tbody", null, el("tr", null, el("td", { class: "empty", text: query ? "No orders match this search." : msgs[S.folder] }))));
       return;
     }
     const head = el("thead", null, el("tr", null, el("th", { text: "File" }), el("th", { text: "When" }),
@@ -598,8 +604,15 @@
           try { const r = await api("POST", "/api/orders/requeue", { folder: S.folder, name: o.name }); toast("Queued " + r.name); loadOrders(); } catch (e) { toast(e.message, true); }
         } });
       }
+      const actions = el("div", { class: "row" }, action);
+      if (S.folder !== "inbox") actions.prepend(el("button", { class: "btn small", type: "button", text: "Drawings", onclick: (ev) => {
+        ev.stopPropagation(); S.selectedOrder = o.name; $("report").hidden = true;
+        loadOrders(true); showDrawings(S.folder, o.name);
+      } }));
       const tr = el("tr", { class: "clickable" + (S.selectedOrder === o.name ? " sel" : ""), tabindex: "0" },
-        el("td", { class: "mono", text: o.name }), el("td", { text: fmtDate(o.mtime) }), el("td", null, result), el("td", null, action));
+        el("td", { class: "mono" }, sm.order_id ? el("strong", { text: sm.order_id }) : null,
+          el("div", { class: sm.order_id ? "muted" : "", text: o.name })),
+        el("td", { text: fmtDate(o.mtime) }), el("td", null, result), el("td", null, actions));
       const open = () => { S.selectedOrder = o.name; loadOrders(true); showReport(S.folder, o.name); };
       if (S.folder !== "inbox") {
         tr.addEventListener("click", open);
@@ -616,6 +629,7 @@
     let rep;
     try { rep = await api("GET", "/api/orders/report?folder=" + folder + "&name=" + encodeURIComponent(name)); }
     catch (e) { toast(e.message, true); return; }
+    showDrawings(folder, name);
     box.hidden = false;
     if (folder === "processing") {
       box.replaceChildren(el("h2", { text: name }), el("p", { class: "muted", text: "Being processed now. Progress is on the Monitor tab." }));
@@ -633,6 +647,87 @@
     box.replaceChildren(head);
     if (rep.error) box.appendChild(el("div", { class: "errline", text: rep.error }));
     (rep.components || []).forEach((c) => box.appendChild(componentDetails(c)));
+  }
+
+  async function showDrawings(folder, name) {
+    const request = ++drawingRequest;
+    let data;
+    try { data = await api("GET", "/api/orders/drawings?folder=" + encodeURIComponent(folder) + "&name=" + encodeURIComponent(name)); }
+    catch (e) { toast(e.message, true); return; }
+    if (request !== drawingRequest) return;
+    const box = $("order-drawings");
+    box.hidden = false;
+    const drawings = data.drawings || [];
+    box.replaceChildren(el("div", { class: "row", style: "justify-content:space-between" },
+      el("div", null, el("h2", { text: "Drawings · " + data.order_id }),
+        el("p", { class: "muted", text: data.accepted_count + " available · " + data.review_count + " need review" })),
+      el("button", { class: "btn small", type: "button", text: "Refresh drawings", onclick: () => showDrawings(folder, name) })));
+    if (data.output_folder) box.appendChild(el("p", { class: "mono muted drawing-folder", text: data.output_folder }));
+    if (!drawings.length) {
+      box.appendChild(el("p", { class: "muted", text: "No drawings have been generated for this order yet. Refresh as processing completes." }));
+      return;
+    }
+    const list = el("div", { class: "drawing-list", "aria-label": "Order drawing components" });
+    const title = el("strong");
+    const notice = el("p");
+    const link = el("a", { class: "btn small", target: "_blank", rel: "noopener", text: "Open PDF in new tab" });
+    const frame = el("img", { class: "drawing-preview-image", alt: "Order drawing preview", hidden: true });
+    const previewMessage = el("p", { class: "muted" });
+    const pageLabel = el("span", { class: "muted" });
+    let selectedDrawing = null, currentPage = 0, previewRequest = 0;
+    const previous = el("button", { class: "btn small", type: "button", text: "Previous page", disabled: true, onclick: () => loadPreview(currentPage - 1) });
+    const next = el("button", { class: "btn small", type: "button", text: "Next page", disabled: true, onclick: () => loadPreview(currentPage + 1) });
+    async function loadPreview(page) {
+      const drawing = selectedDrawing, token = ++previewRequest;
+      frame.hidden = true; previewMessage.textContent = "Loading drawing…";
+      previous.disabled = true; next.disabled = true;
+      try {
+        const preview = await api("GET", "/api/orders/drawing-preview?file=" + encodeURIComponent(drawing.file) + "&page=" + page);
+        if (token !== previewRequest) return;
+        currentPage = preview.page;
+        frame.src = preview.image_url;
+        frame.alt = "Drawing " + drawing.id + ", page " + (currentPage + 1) + " for " + data.order_id;
+        frame.hidden = false; previewMessage.textContent = "";
+        pageLabel.textContent = "Page " + (currentPage + 1) + " of " + preview.pages;
+        previous.disabled = currentPage <= 0; next.disabled = currentPage + 1 >= preview.pages;
+      } catch (error) {
+        if (token !== previewRequest) return;
+        previewMessage.textContent = error.message + " You can use Open PDF in new tab.";
+        pageLabel.textContent = "";
+      }
+    }
+    const buttons = [];
+    function select(drawing, button) {
+      buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      title.textContent = drawing.id + " · " + drawing.type + " · " + drawing.series_id;
+      notice.className = drawing.review_required ? "errline" : "muted";
+      notice.textContent = drawing.review_required ? "Needs review: " + (drawing.message || "This drawing was withheld by validation.")
+        : drawing.warning_count ? drawing.warning_count + " warning(s); see the order report for details." : "Generated drawing";
+      if (drawing.available) {
+        link.hidden = false; link.href = drawing.url;
+        selectedDrawing = drawing; loadPreview(0);
+      } else {
+        previewRequest++; previous.disabled = true; next.disabled = true; pageLabel.textContent = "";
+        previewMessage.textContent = "";
+        link.hidden = true; frame.hidden = true; frame.removeAttribute("src");
+        notice.textContent = "The PDF file is no longer available in this output folder.";
+      }
+    }
+    drawings.forEach((drawing) => {
+      const button = el("button", { class: "drawing-item", type: "button", "aria-pressed": "false", onclick: () => select(drawing, button) },
+        el("strong", { text: drawing.id + " · " + drawing.type }),
+        el("span", { class: "muted", text: drawing.series_id }),
+        drawing.review_required ? pill("failed", "Needs review") : null,
+        !drawing.available ? el("span", { class: "muted", text: "File unavailable" }) : null);
+      buttons.push(button); list.appendChild(button);
+    });
+    box.appendChild(el("div", { class: "drawings-layout" }, list,
+      el("div", null, el("div", { class: "row", style: "justify-content:space-between" }, title, link), notice,
+        el("div", { class: "row", style: "margin-bottom:10px" }, previous, pageLabel, next), previewMessage,
+        el("div", { class: "drawing-image-wrap" }, frame))));
+    const first = Math.max(0, drawings.findIndex((d) => d.available && !d.review_required));
+    select(drawings[first], buttons[first]);
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function componentDetails(c) {
@@ -1340,7 +1435,8 @@
             tr("G57", "G57", sp.flip_text), tr("G59", "G59", sp.flip_text),
             tr("no G5x in setup name", "any", sp.flip_text)])),
         el("div", { class: "card" }, el("h2", { text: "Stop block inserted between sections" }),
-          el("pre", { text: "M0\n\n(******************)\n(NEW SETUP, " + sp.rotate_text + " | " + sp.flip_text + ")\n(******************)\n" }),
+          el("pre", { text: (sp.toolchange_before_m0 ? (sp.number_m0 ? "N### " : "") + sp.toolchange_before_m0 + "   (tool change position)\n" : "")
+            + (sp.number_m0 ? "N### M0" : "M0") + "\n\n(******************)\n(NEW SETUP, " + sp.rotate_text + " | " + sp.flip_text + ")\n(******************)\n" }),
           el("p", { class: sp.strip_numbered_m30 ? "muted" : "review",
             text: sp.strip_numbered_m30 ? "Each section's numbered N### M30 is removed (cam.strip_numbered_m30 = true)."
               : "As in the old pipeline, each section keeps its numbered N### M30 before the M0 (cam.strip_numbered_m30 = false). Confirm how the Stratos control treats an M30 mid-program." }))),

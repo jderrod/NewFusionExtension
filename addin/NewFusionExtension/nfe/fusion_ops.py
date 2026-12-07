@@ -468,15 +468,13 @@ class FusionOps(Ops):
         # The quick-access-toolbar "update / get latest" button.  Fusion raises
         # "Design xref is not out of date" when there is nothing to update
         # (model unchanged, or the drawing already bound to the open model).
-        stale = any(b.get("out_of_date") for b in before) or not _safe(lambda: drawing.isUpToDate, True)
         pressed = False
-        if stale:
-            try:
-                drawing.updateAllReferences()
-                pressed = True
-            except RuntimeError as e:
-                if "not out of date" not in str(e):
-                    raise
+        try:
+            drawing.updateAllReferences()
+            pressed = True
+        except RuntimeError as e:
+            if "not out of date" not in str(e).lower():
+                raise
         for ref in self._refs(drawing):
             if _safe(lambda: ref.isOutOfDate, False):
                 _safe(lambda: ref.getLatestVersion())
@@ -488,15 +486,20 @@ class FusionOps(Ops):
         ref = self._model_ref(drawing, model_doc)
         if ref is None:
             return False
-        if _safe(lambda: ref.isOutOfDate, False):
+        stale = _safe(lambda: ref.isOutOfDate)
+        if stale is None:
+            return False
+        if stale:
             _safe(lambda: ref.getLatestVersion())
             return False
-        ver = _safe(lambda: ref.dataFile.versionNumber)
-        if target is not None and ver is not None and ver < target:
+        ver = _safe(lambda: ref.version)
+        if target is None or ver is None:
+            return False
+        if ver != target:
             # the hub may not have reported the new version yet; nudge and poll again
             _safe(lambda: ref.getLatestVersion())
             return False
-        return bool(_safe(lambda: drawing.isUpToDate, True))
+        return bool(_safe(lambda: drawing.isUpToDate, False))
 
     def export_pdf(self, drawing, path):
         dd = adsk.drawing.DrawingDocument.cast(drawing)

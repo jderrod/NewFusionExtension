@@ -391,6 +391,17 @@ table.logic tr.hit td:first-child { box-shadow: inset 3px 0 0 var(--dykem); }
 #logic-body .seg { flex-wrap: wrap; }
 
 /* scenarios */
+.drawings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; }
+.drawing-list { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow: auto; }
+.drawing-item { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: left; padding: 12px; background: var(--panel-2); border: 1px solid var(--rule); border-radius: 5px; cursor: pointer; color: var(--ink); }
+.drawing-item[aria-pressed="true"] { border-color: var(--dykem); box-shadow: inset 3px 0 var(--dykem); }
+.drawing-preview { width: 100%; height: 76vh; min-height: 420px; border: 1px solid var(--rule); background: #fff; border-radius: 5px; }
+.drawing-image-wrap { background: #fff; border: 1px solid var(--rule); border-radius: 5px; max-height: 78vh; overflow: auto; }
+.drawing-preview-image { display: block; width: 100%; height: auto; filter: none; opacity: 1; }
+.drawing-preview-image[hidden] { display: none; }
+.drawing-folder { overflow-wrap: anywhere; font-size: 12px; }
+#order-drawings { scroll-margin-top: 120px; }
+@media (max-width: 760px) { .drawings-layout { grid-template-columns: 1fr; } .drawing-list { flex-direction: row; max-height: 160px; } .drawing-item { min-width: 145px; } }
 .scn-wrap { max-height: 60vh; overflow-y: auto; }
 #scn-table td, #scn-table th { white-space: nowrap; }
 #scn-table td.label { white-space: normal; min-width: 280px; }

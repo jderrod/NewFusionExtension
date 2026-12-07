@@ -1,0 +1,3 @@
+# PDF validation and browser drawing previews.
+pypdf==6.10.0
+pypdfium2==5.14.0
