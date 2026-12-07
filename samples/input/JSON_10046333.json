@@ -1,0 +1,996 @@
+{
+  "order_id": [
+    "IBUS478568",
+    "string",
+    "identifier for the order"
+  ],
+  "panels": [
+    {
+      "id": [
+        "P1",
+        "string",
+        "panel ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          86.5,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          33.625,
+          "float",
+          "width of the component in inches"
+        ],
+        "component_floor_clearance": [
+          12,
+          "float",
+          "floor clearance of the component in inches"
+        ],
+        "panel_abuts_inline_stile_front": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s front or left edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_front_inline_stile_floor_to_ceiling": [
+          true,
+          "bool",
+          "if the panel\u2019s front or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "panel_abuts_inline_stile_back": [
+          true,
+          "bool",
+          "indicates whether the panel\u2019s back or right edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_back_inline_stile_floor_to_ceiling": [
+          true,
+          "bool",
+          "if the panel\u2019s back or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "stile_in_the_back": [
+          false,
+          "bool",
+          "indicates whether the stile is in the back of the panel"
+        ],
+        "floor_to_ceiling": [
+          false,
+          "bool",
+          "indicates whether the stall is floor to ceiling or not"
+        ],
+        "component_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the component in inches"
+        ],
+        "stile_in_the_back_width": [
+          0,
+          "float",
+          "width of the stile in the back of the panel in inches"
+        ],
+        "cutout": [
+          "null",
+          "string",
+          "cutout for the panel"
+        ],
+        "program_name": [
+          "FC12-3086G.67P",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "panel_section": [
+          "WHOLE",
+          "string",
+          "Whether the panel is not split, or, if split horizontally with an h-channel, defines whether this is the top or bottom piece"
+        ]
+      }
+    },
+    {
+      "id": [
+        "P2",
+        "string",
+        "panel ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          26.375,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          63.5,
+          "float",
+          "width of the component in inches"
+        ],
+        "component_floor_clearance": [
+          12,
+          "float",
+          "floor clearance of the component in inches"
+        ],
+        "panel_abuts_inline_stile_front": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s front or left edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_front_inline_stile_floor_to_ceiling": [
+          false,
+          "bool",
+          "if the panel\u2019s front or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "panel_abuts_inline_stile_back": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s back or right edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_back_inline_stile_floor_to_ceiling": [
+          false,
+          "bool",
+          "if the panel\u2019s back or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "stile_in_the_back": [
+          false,
+          "bool",
+          "indicates whether the stile is in the back of the panel"
+        ],
+        "floor_to_ceiling": [
+          false,
+          "bool",
+          "indicates whether the stall is floor to ceiling or not"
+        ],
+        "component_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the component in inches"
+        ],
+        "stile_in_the_back_width": [
+          0,
+          "float",
+          "width of the stile in the back of the panel in inches"
+        ],
+        "cutout": [
+          "null",
+          "string",
+          "cutout for the panel"
+        ],
+        "program_name": [
+          "FC12-3086G.67P",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "panel_section": [
+          "TOP",
+          "string",
+          "Whether the panel is not split, or, if split horizontally with an h-channel, defines whether this is the top or bottom piece"
+        ]
+      }
+    },
+    {
+      "id": [
+        "P3",
+        "string",
+        "panel ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          60,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          63.5,
+          "float",
+          "width of the component in inches"
+        ],
+        "component_floor_clearance": [
+          12,
+          "float",
+          "floor clearance of the component in inches"
+        ],
+        "panel_abuts_inline_stile_front": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s front or left edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_front_inline_stile_floor_to_ceiling": [
+          false,
+          "bool",
+          "if the panel\u2019s front or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "panel_abuts_inline_stile_back": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s back or right edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_back_inline_stile_floor_to_ceiling": [
+          false,
+          "bool",
+          "if the panel\u2019s back or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "stile_in_the_back": [
+          false,
+          "bool",
+          "indicates whether the stile is in the back of the panel"
+        ],
+        "floor_to_ceiling": [
+          false,
+          "bool",
+          "indicates whether the stall is floor to ceiling or not"
+        ],
+        "component_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the component in inches"
+        ],
+        "stile_in_the_back_width": [
+          0,
+          "float",
+          "width of the stile in the back of the panel in inches"
+        ],
+        "cutout": [
+          "B-354 & B-386",
+          "string",
+          "cutout for the panel"
+        ],
+        "program_name": [
+          "FC12-3086G.67P CO B-354 & B-386",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "panel_section": [
+          "BOTTOM",
+          "string",
+          "Whether the panel is not split, or, if split horizontally with an h-channel, defines whether this is the top or bottom piece"
+        ]
+      }
+    },
+    {
+      "id": [
+        "P4",
+        "string",
+        "panel ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          35.5,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          63.5,
+          "float",
+          "width of the component in inches"
+        ],
+        "component_floor_clearance": [
+          2.875,
+          "float",
+          "floor clearance of the component in inches"
+        ],
+        "panel_abuts_inline_stile_front": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s front or left edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_front_inline_stile_floor_to_ceiling": [
+          false,
+          "bool",
+          "if the panel\u2019s front or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "panel_abuts_inline_stile_back": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s back or right edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_back_inline_stile_floor_to_ceiling": [
+          false,
+          "bool",
+          "if the panel\u2019s back or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "stile_in_the_back": [
+          false,
+          "bool",
+          "indicates whether the stile is in the back of the panel"
+        ],
+        "floor_to_ceiling": [
+          false,
+          "bool",
+          "indicates whether the stall is floor to ceiling or not"
+        ],
+        "component_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the component in inches"
+        ],
+        "stile_in_the_back_width": [
+          0,
+          "float",
+          "width of the stile in the back of the panel in inches"
+        ],
+        "cutout": [
+          "null",
+          "string",
+          "cutout for the panel"
+        ],
+        "program_name": [
+          "C-3086G.67P",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "panel_section": [
+          "TOP",
+          "string",
+          "Whether the panel is not split, or, if split horizontally with an h-channel, defines whether this is the top or bottom piece"
+        ]
+      }
+    },
+    {
+      "id": [
+        "P5",
+        "string",
+        "panel ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          60,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          63.5,
+          "float",
+          "width of the component in inches"
+        ],
+        "component_floor_clearance": [
+          2.875,
+          "float",
+          "floor clearance of the component in inches"
+        ],
+        "panel_abuts_inline_stile_front": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s front or left edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_front_inline_stile_floor_to_ceiling": [
+          false,
+          "bool",
+          "if the panel\u2019s front or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "panel_abuts_inline_stile_back": [
+          false,
+          "bool",
+          "indicates whether the panel\u2019s back or right edge aligns with an in-line stile rather than a wall or perpendicular stile"
+        ],
+        "panel_back_inline_stile_floor_to_ceiling": [
+          false,
+          "bool",
+          "if the panel\u2019s back or right edge abuts an inline stile, indicates whether the inline stile is floor-to-ceiling (XX86) or not"
+        ],
+        "stile_in_the_back": [
+          false,
+          "bool",
+          "indicates whether the stile is in the back of the panel"
+        ],
+        "floor_to_ceiling": [
+          false,
+          "bool",
+          "indicates whether the stall is floor to ceiling or not"
+        ],
+        "component_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the component in inches"
+        ],
+        "stile_in_the_back_width": [
+          0,
+          "float",
+          "width of the stile in the back of the panel in inches"
+        ],
+        "cutout": [
+          "B-354",
+          "string",
+          "cutout for the panel"
+        ],
+        "program_name": [
+          "C-3086G.67P CO B-354",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "panel_section": [
+          "BOTTOM",
+          "string",
+          "Whether the panel is not split, or, if split horizontally with an h-channel, defines whether this is the top or bottom piece"
+        ]
+      }
+    }
+  ],
+  "doors": [
+    {
+      "id": [
+        "D1",
+        "string",
+        "door ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          86.5,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          36.375,
+          "float",
+          "width of the component in inches"
+        ],
+        "program_name": [
+          "3086G.67P LH I/S DOOR (NO LATCH)",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "component_floor_clearance": [
+          12,
+          "float",
+          "floor clearance of the component in inches"
+        ],
+        "component_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the component in inches"
+        ],
+        "door_hinging_right": [
+          false,
+          "bool",
+          "indicates whether the door is hinged on the right side when viewed from outside the stall"
+        ],
+        "door_swinging_out": [
+          false,
+          "bool",
+          "indicates whether the door swings outward into the bathroom"
+        ],
+        "door_wall_post_hinging": [
+          false,
+          "bool",
+          "indicates whether the door is hinged on a wall post"
+        ],
+        "door_wall_keep_latching": [
+          false,
+          "bool",
+          "indicates whether the door latches to a wall keep"
+        ],
+        "door_perp_stile_keeper": [
+          true,
+          "bool",
+          "indicates whether the door latches on a perpendicular stile"
+        ],
+        "floor_to_ceiling": [
+          false,
+          "bool",
+          "indicates whether the stall is floor to ceiling or not"
+        ]
+      }
+    },
+    {
+      "id": [
+        "D2",
+        "string",
+        "door ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          95.625,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          24.375,
+          "float",
+          "width of the component in inches"
+        ],
+        "program_name": [
+          "3086G.67P RH I/S DOOR (NO LATCH)",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "component_floor_clearance": [
+          2.875,
+          "float",
+          "floor clearance of the component in inches"
+        ],
+        "component_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the component in inches"
+        ],
+        "door_hinging_right": [
+          true,
+          "bool",
+          "indicates whether the door is hinged on the right side when viewed from outside the stall"
+        ],
+        "door_swinging_out": [
+          false,
+          "bool",
+          "indicates whether the door swings outward into the bathroom"
+        ],
+        "door_wall_post_hinging": [
+          false,
+          "bool",
+          "indicates whether the door is hinged on a wall post"
+        ],
+        "door_wall_keep_latching": [
+          false,
+          "bool",
+          "indicates whether the door latches to a wall keep"
+        ],
+        "door_perp_stile_keeper": [
+          false,
+          "bool",
+          "indicates whether the door latches on a perpendicular stile"
+        ],
+        "floor_to_ceiling": [
+          false,
+          "bool",
+          "indicates whether the stall is floor to ceiling or not"
+        ]
+      }
+    },
+    {
+      "id": [
+        "D3",
+        "string",
+        "door ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          95.625,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          28.4375,
+          "float",
+          "width of the component in inches"
+        ],
+        "program_name": [
+          "3086G.67P LH I/S DOOR (NO LATCH)",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "component_floor_clearance": [
+          2.875,
+          "float",
+          "floor clearance of the component in inches"
+        ],
+        "component_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the component in inches"
+        ],
+        "door_hinging_right": [
+          false,
+          "bool",
+          "indicates whether the door is hinged on the right side when viewed from outside the stall"
+        ],
+        "door_swinging_out": [
+          false,
+          "bool",
+          "indicates whether the door swings outward into the bathroom"
+        ],
+        "door_wall_post_hinging": [
+          false,
+          "bool",
+          "indicates whether the door is hinged on a wall post"
+        ],
+        "door_wall_keep_latching": [
+          true,
+          "bool",
+          "indicates whether the door latches to a wall keep"
+        ],
+        "door_perp_stile_keeper": [
+          false,
+          "bool",
+          "indicates whether the door latches on a perpendicular stile"
+        ],
+        "floor_to_ceiling": [
+          false,
+          "bool",
+          "indicates whether the stall is floor to ceiling or not"
+        ]
+      }
+    }
+  ],
+  "stiles": [
+    {
+      "id": [
+        "S1",
+        "string",
+        "stile ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          99,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          3,
+          "float",
+          "width of the component in inches"
+        ],
+        "program_name": [
+          "3086G.67P LH I/S HINGE",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "left_side_door": [
+          false,
+          "bool",
+          "indicates whether there is a door on the stile\u2019s left side when viewed from the room"
+        ],
+        "LD_hinging_right": [
+          false,
+          "bool",
+          "for the door adjacent to the LEFT side of the stile: whether its hinges are on the right side of the door"
+        ],
+        "LD_swinging_out": [
+          null,
+          "bool",
+          "indicates whether the door on the left side of the stile swings outward into the bathroom"
+        ],
+        "LD_height": [
+          null,
+          "float",
+          "height of the door on the left side of the stile"
+        ],
+        "LD_floor_clearance": [
+          null,
+          "float",
+          "floor clearance of the door on the left side of the stile"
+        ],
+        "LD_ceiling_clearance": [
+          null,
+          "float",
+          "ceiling clearance of the door on the left side of the stile"
+        ],
+        "right_side_door": [
+          false,
+          "bool",
+          "indicates whether there is a door on the stile\u2019s right side when viewed from the room"
+        ],
+        "RD_hinging_right": [
+          false,
+          "bool",
+          "for the door adjacent to the RIGHT side of the stile: whether its hinges are on the right side of the door"
+        ],
+        "RD_swinging_out": [
+          null,
+          "bool",
+          "indicates whether the door on the right side of the stile swings outward into the bathroom"
+        ],
+        "RD_height": [
+          null,
+          "float",
+          "height of the door on the right side of the stile"
+        ],
+        "RD_floor_clearance": [
+          null,
+          "float",
+          "floor clearance of the door on the right side of the stile"
+        ],
+        "RD_ceiling_clearance": [
+          null,
+          "float",
+          "ceiling clearance of the door on the right side of the stile"
+        ]
+      }
+    },
+    {
+      "id": [
+        "S2",
+        "string",
+        "stile ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          99,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          4,
+          "float",
+          "width of the component in inches"
+        ],
+        "program_name": [
+          "3086G.67P NO DRILLING REQUIRED",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "left_side_door": [
+          false,
+          "bool",
+          "indicates whether there is a door on the stile\u2019s left side when viewed from the room"
+        ],
+        "LD_hinging_right": [
+          false,
+          "bool",
+          "for the door adjacent to the LEFT side of the stile: whether its hinges are on the right side of the door"
+        ],
+        "LD_swinging_out": [
+          null,
+          "bool",
+          "indicates whether the door on the left side of the stile swings outward into the bathroom"
+        ],
+        "LD_height": [
+          null,
+          "float",
+          "height of the door on the left side of the stile"
+        ],
+        "LD_floor_clearance": [
+          null,
+          "float",
+          "floor clearance of the door on the left side of the stile"
+        ],
+        "LD_ceiling_clearance": [
+          null,
+          "float",
+          "ceiling clearance of the door on the left side of the stile"
+        ],
+        "right_side_door": [
+          false,
+          "bool",
+          "indicates whether there is a door on the stile\u2019s right side when viewed from the room"
+        ],
+        "RD_hinging_right": [
+          false,
+          "bool",
+          "for the door adjacent to the RIGHT side of the stile: whether its hinges are on the right side of the door"
+        ],
+        "RD_swinging_out": [
+          null,
+          "bool",
+          "indicates whether the door on the right side of the stile swings outward into the bathroom"
+        ],
+        "RD_height": [
+          null,
+          "float",
+          "height of the door on the right side of the stile"
+        ],
+        "RD_floor_clearance": [
+          null,
+          "float",
+          "floor clearance of the door on the right side of the stile"
+        ],
+        "RD_ceiling_clearance": [
+          null,
+          "float",
+          "ceiling clearance of the door on the right side of the stile"
+        ]
+      }
+    },
+    {
+      "id": [
+        "S3",
+        "string",
+        "stile ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          99,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          12,
+          "float",
+          "width of the component in inches"
+        ],
+        "program_name": [
+          "3086G.67P NO DRILLING REQUIRED",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "left_side_door": [
+          false,
+          "bool",
+          "indicates whether there is a door on the stile\u2019s left side when viewed from the room"
+        ],
+        "LD_hinging_right": [
+          false,
+          "bool",
+          "for the door adjacent to the LEFT side of the stile: whether its hinges are on the right side of the door"
+        ],
+        "LD_swinging_out": [
+          null,
+          "bool",
+          "indicates whether the door on the left side of the stile swings outward into the bathroom"
+        ],
+        "LD_height": [
+          null,
+          "float",
+          "height of the door on the left side of the stile"
+        ],
+        "LD_floor_clearance": [
+          null,
+          "float",
+          "floor clearance of the door on the left side of the stile"
+        ],
+        "LD_ceiling_clearance": [
+          null,
+          "float",
+          "ceiling clearance of the door on the left side of the stile"
+        ],
+        "right_side_door": [
+          true,
+          "bool",
+          "indicates whether there is a door on the stile\u2019s right side when viewed from the room"
+        ],
+        "RD_hinging_right": [
+          true,
+          "bool",
+          "for the door adjacent to the RIGHT side of the stile: whether its hinges are on the right side of the door"
+        ],
+        "RD_swinging_out": [
+          false,
+          "bool",
+          "indicates whether the door on the right side of the stile swings outward into the bathroom"
+        ],
+        "RD_height": [
+          95.625,
+          "float",
+          "height of the door on the right side of the stile"
+        ],
+        "RD_floor_clearance": [
+          2.875,
+          "float",
+          "floor clearance of the door on the right side of the stile"
+        ],
+        "RD_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the door on the right side of the stile"
+        ]
+      }
+    },
+    {
+      "id": [
+        "S4",
+        "string",
+        "stile ID"
+      ],
+      "parameters": {
+        "series_id": [
+          "3086G.67P",
+          "string",
+          "series ID of the component"
+        ],
+        "component_height": [
+          99,
+          "float",
+          "height of the component in inches"
+        ],
+        "component_width": [
+          12,
+          "float",
+          "width of the component in inches"
+        ],
+        "program_name": [
+          "3086G.67P RH I/S HINGE , LH I/S HINGE",
+          "string",
+          "Field 21 drilling barcode from Cut Planner Export"
+        ],
+        "left_side_door": [
+          true,
+          "bool",
+          "indicates whether there is a door on the stile\u2019s left side when viewed from the room"
+        ],
+        "LD_hinging_right": [
+          true,
+          "bool",
+          "for the door adjacent to the LEFT side of the stile: whether its hinges are on the right side of the door"
+        ],
+        "LD_swinging_out": [
+          false,
+          "bool",
+          "indicates whether the door on the left side of the stile swings outward into the bathroom"
+        ],
+        "LD_height": [
+          95.625,
+          "float",
+          "height of the door on the left side of the stile"
+        ],
+        "LD_floor_clearance": [
+          2.875,
+          "float",
+          "floor clearance of the door on the left side of the stile"
+        ],
+        "LD_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the door on the left side of the stile"
+        ],
+        "right_side_door": [
+          true,
+          "bool",
+          "indicates whether there is a door on the stile\u2019s right side when viewed from the room"
+        ],
+        "RD_hinging_right": [
+          false,
+          "bool",
+          "for the door adjacent to the RIGHT side of the stile: whether its hinges are on the right side of the door"
+        ],
+        "RD_swinging_out": [
+          false,
+          "bool",
+          "indicates whether the door on the right side of the stile swings outward into the bathroom"
+        ],
+        "RD_height": [
+          95.625,
+          "float",
+          "height of the door on the right side of the stile"
+        ],
+        "RD_floor_clearance": [
+          2.875,
+          "float",
+          "floor clearance of the door on the right side of the stile"
+        ],
+        "RD_ceiling_clearance": [
+          2.5,
+          "float",
+          "ceiling clearance of the door on the right side of the stile"
+        ]
+      }
+    }
+  ]
+}
