@@ -62,6 +62,13 @@ class ComponentError(Exception):
     pass
 
 
+def _blocking_model_warning(warning, component_type, model_name):
+    # 2X8X door exports may proceed past this known solver warning only.
+    return not (component_type == "door" and model_name == "2X8X_Door"
+                and warning.startswith("timeline warning at DG Corners&Holes:")
+                and "failed to solve" in warning.casefold())
+
+
 class Task(object):
     """Runs one generator, one resume per ``advance()``."""
 
@@ -619,9 +626,11 @@ class Engine(object):
             raise ComponentError("%d parameter(s) failed: %s" % (
                 len(bad), "; ".join("%s (%s)" % (a["name"], a.get("message")) for a in bad[:5])))
         yield None                   # let Fusion finish the recompute
-        res["warnings"].extend(ops.model_warnings(model))
+        model_warnings = ops.model_warnings(model)
+        res["warnings"].extend(model_warnings)
         if P.get("fail_on_model_warnings") and any(
-                w.startswith("timeline ") for w in res["warnings"]):
+                w.startswith("timeline ") and _blocking_model_warning(w, comp.type, model_ref.get("name"))
+                for w in model_warnings):
             raise ComponentError("model has timeline warnings/errors; drawing export withheld")
 
         # 3. save the model (new cloud version)
@@ -688,7 +697,8 @@ class Engine(object):
         # 5. PDF
         current_warnings = ops.model_warnings(model)
         res["warnings"].extend(w for w in current_warnings if w not in res["warnings"])
-        if P.get("fail_on_model_warnings") and current_warnings:
+        if P.get("fail_on_model_warnings") and any(
+                _blocking_model_warning(w, comp.type, model_ref.get("name")) for w in current_warnings):
             raise ComponentError("model has timeline warnings/errors before export; PDF withheld")
         self._step(res, "export_pdf")
         final = os.path.join(out_dir, self._order_ctx["namer"].drawing_pdf(comp.id, comp.type, comp.series_id))

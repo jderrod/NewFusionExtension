@@ -167,6 +167,49 @@ class EngineFlow(unittest.TestCase):
         self.assertFalse(export.called)
         self.assertIn("timeline warnings/errors", report_for(self.sb, "failed", "trial.json")["components"][0]["error"])
 
+    def test_2x8x_corner_sketch_warning_allows_export_with_invalid_input_checks(self):
+        """Only the known 2X8X door sketch warning permits export. Model and PDF INVALID INPUT still block it."""
+        warning = "timeline warning at DG Corners&Holes: Failed to solve. Compute Failed"
+        error = warning.replace("timeline warning", "timeline error")
+        cases = [
+            ("known warning", "2X8X_Door", [warning], "", False, None),
+            ("different model", "Other_Door", [warning], "", False, "timeline warnings/errors"),
+            ("sketch error", "2X8X_Door", [error], "", False, "timeline warnings/errors"),
+            ("other warning before PDF", "2X8X_Door", [warning, "timeline warning at cutout: lost profile"],
+             "", False, "before export"),
+            ("invalid model", "2X8X_Door", [warning], "INVALID INPUT", False, "model reports INVALID INPUT"),
+            ("invalid PDF", "2X8X_Door", [warning], "", True, "drawing reports INVALID INPUT"),
+        ]
+        for label, model, warnings, input_note, invalid_pdf, expected_error in cases:
+            with self.subTest(label=label):
+                rule = {"id": "2x8x-door", "type": "door", "family": "2X8X",
+                        "model": {"id": "model", "name": model},
+                        "drawing": {"id": "drawing", "name": "2X8X_Door Drawing"}}
+                sb = Sandbox(rules=[rule], processing={"fail_on_model_warnings": True,
+                             "validate_pdf_identity": True, "pdf_text_extractor": "test-extractor"},
+                             extra={"cam": {"enabled": False}, "drilling": {"enabled": False}})
+                self.addCleanup(sb.cleanup)
+                sb.drop("trial.json", order(order_id="2X8X-0044", series="2082"))
+                ops = FakeOps([FakeFile("model", model, "f3d", helpers.door_params(),
+                                        computed=lambda values: {"input_note": input_note}),
+                               FakeFile("drawing", "2X8X_Door Drawing", "f2d")])
+                eng = sb.make_engine(ops)
+                eng.set_inbox_hint(True)
+                pdf_text = b"2X8X-0044 1-D1-2X8X-0044 2082"
+                if invalid_pdf:
+                    pdf_text += b" INVALID INPUT"
+                with mock.patch.object(ops, "model_warnings", side_effect=[[warnings[0]], warnings]), \
+                        mock.patch("nfe.pdfcheck.subprocess.run", return_value=mock.Mock(returncode=0, stdout=pdf_text)):
+                    sb.run(eng)
+                report = report_for(sb, "failed" if expected_error else "done", "trial.json")
+                component = report["components"][0]
+                self.assertIn(warnings[0], component["warnings"])
+                if expected_error:
+                    self.assertIn(expected_error, component["error"])
+                    self.assertIsNone(component["pdf"])
+                else:
+                    self.assertTrue(os.path.isfile(os.path.join(sb.paths.output, component["pdf"])))
+
     def test_readiness_must_remain_stable(self):
         """A transient ready flag resets the quiet period before export."""
         self._export_checks(drawing_settle_s=2)
