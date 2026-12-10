@@ -47,6 +47,19 @@ _WORKSTOP_RE = re.compile(r"G5[4-9]")
 _FIRST_N_RE = re.compile(r"^N\d+\s")
 _RENUMBER_RE = re.compile(r"^(N)\d+(\s)")
 _NUMBERED_M30_RE = re.compile(r"^N\d+\s+M30(\s|$)")
+_SHEET_SIZE_RE = re.compile(r"^(?:N\d+\s+)?#(52[78])\s*=\s*([+-]?\d+(?:\.\d*)?)\s*\(")
+
+
+def stratos_sheet_size(lines):
+    """Read the Anderson post's stock dimensions from a single inch setup."""
+    sizes = {}
+    for line in lines:
+        match = _SHEET_SIZE_RE.match(line.strip())
+        if match:
+            sizes[match[1]] = float(match[2])
+    if "527" in sizes and "528" in sizes:
+        return sizes["527"], sizes["528"]
+    return None
 
 
 def workstop_of(setup_name):

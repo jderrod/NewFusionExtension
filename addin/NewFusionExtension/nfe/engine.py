@@ -865,6 +865,7 @@ class Engine(object):
         if C.get("switch_workspace", True):
             ops.activate_workspace("cam")
             ctx["workspace"] = "cam"
+            yield None  # Let Fusion settle the workspace before reading the CAM setups.
         state = ops.cam_state(model)
         if not state:
             raise ComponentError("model %s has no manufacturing setups" % res.get("model"))

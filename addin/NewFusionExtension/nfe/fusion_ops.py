@@ -262,6 +262,10 @@ class FusionOps(Ops):
                     r["message"] = "value did not change to %s (now %s)" % (r["expression"], r["after"])
             except Exception as e:
                 r["ok"], r["message"] = False, "verify failed: %s" % e
+        if (targets and design.designType == adsk.fusion.DesignTypes.ParametricDesignType
+                and all(r["ok"] for r in results) and any(r["before"] != r["after"] for r in results)):
+            if not design.computeAll():
+                raise OpsError("Fusion could not recompute the model after updating parameters")
         return results
 
     _LENGTH_UNITS = ("in", "mm", "cm", "m", "ft")
@@ -342,6 +346,8 @@ class FusionOps(Ops):
 
     def cam_generate(self, doc, setup_names):
         cam, setups = self._setups_by_name(doc)
+        # The design may have changed since Manufacture last evaluated the setups.
+        cam.checkValidity()
         coll = adsk.core.ObjectCollection.create()
         for name in setup_names:
             s = setups.get(name)
@@ -396,6 +402,14 @@ class FusionOps(Ops):
             raise OpsError("post processing %s returned False" % setup_name)
         if not os.path.isfile(path):
             raise OpsError("post processing %s produced no file (%s)" % (setup_name, path))
+        if doc.dataFile.name == "3X8X_Door" and os.path.basename(post_path) == "Anderson Stratos 2.cps":
+            from .gcode import read_nc, stratos_sheet_size
+            values = self.read_values(doc)
+            expected = (values["component_height"], values["component_width"])
+            actual = stratos_sheet_size(read_nc(path))
+            if actual is None or any(abs(a - e) > 0.001 for a, e in zip(actual, expected)):
+                raise OpsError("%s posted sheet size %s in, expected %s in from the door model"
+                               % (setup_name, actual, expected))
         return path
 
     def model_warnings(self, doc):
