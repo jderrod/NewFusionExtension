@@ -64,14 +64,17 @@ class ComponentError(Exception):
 
 def _check_model_warnings(warnings, component_type, model_name, failure):
     model_key = "".join((model_name or "").casefold().replace("_", " ").split())
-    allow_corner_warning = component_type == "door" and model_key == "2x8xdoor"
+    allow_2x8x_warnings = component_type == "door" and model_key == "2x8xdoor"
     blocked = []
     for warning in warnings:
         label, _, message = warning.partition(":")
         label_key = "".join(label.casefold().split())
         message_key = " ".join(message.casefold().split())
-        if (allow_corner_warning and label_key == "timelinewarningatdgcorners&holes"
-                and "failed to solve" in message_key and "invalidinput" not in message_key.replace(" ", "")):
+        corner_solver = label_key == "timelinewarningatdgcorners&holes" and "failed to solve" in message_key
+        outside_label = (label_key == "timelinewarningatextrude1(outsidesurfacelabel)"
+                         and "cannot complete extrusion" in message_key)
+        if (allow_2x8x_warnings and (corner_solver or outside_label)
+                and "invalidinput" not in message_key.replace(" ", "")):
             continue
         blocked.append(label.strip())
     if blocked:

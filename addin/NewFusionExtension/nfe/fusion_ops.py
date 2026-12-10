@@ -424,11 +424,23 @@ class FusionOps(Ops):
             if hs in (adsk.fusion.FeatureHealthStates.ErrorFeatureHealthState,
                       adsk.fusion.FeatureHealthStates.WarningFeatureHealthState):
                 kind = "error" if hs == adsk.fusion.FeatureHealthStates.ErrorFeatureHealthState else "warning"
-                out.append("timeline %s at %s: %s" % (kind, _safe(lambda: item.name, "?"),
+                name = _safe(lambda: item.name, "?")
+                if kind == "warning" and name == "Extrude1" and _safe(lambda: self._is_outside_surface_label(item), False):
+                    name = "Extrude1 (outside surface label)"
+                out.append("timeline %s at %s: %s" % (kind, name,
                                                     _safe(lambda: item.errorOrWarningMessage, "")))
                 if len(out) >= 20:
                     break
         return out
+
+    @staticmethod
+    def _is_outside_surface_label(item):
+        extrusion = adsk.fusion.ExtrudeFeature.cast(item.entity)
+        if extrusion is None or extrusion.operation != adsk.fusion.FeatureOperations.NewBodyFeatureOperation:
+            return False
+        text = adsk.fusion.SketchText.cast(extrusion.profile)
+        return (text is not None and text.parentSketch.name == "Labels"
+                and text.textParameter.textValue.strip().casefold() == "outside surface")
 
     # ------------------------------------------------------------------
     # saving

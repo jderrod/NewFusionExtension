@@ -171,8 +171,14 @@ class EngineFlow(unittest.TestCase):
         """Only the known 2X8X door sketch warning permits export. Model and PDF INVALID INPUT still block it."""
         warning = "timeline warning at DG Corners&Holes: Failed to solve. Compute Failed"
         error = warning.replace("timeline warning", "timeline error")
+        label_warning = "timeline warning at Extrude1 (outside surface label): Cannot complete extrusion."
         cases = [
             ("known warning", "2X8X_Door", [warning], "", False, None),
+            ("outside-surface label", "2X8X_Door", [label_warning], "", False, None),
+            ("outside-surface label with invalid PDF", "2X8X_Door", [label_warning], "", True,
+             "drawing reports INVALID INPUT"),
+            ("unidentified extrusion", "2X8X_Door", ["timeline warning at Extrude1: Cannot complete extrusion."],
+             "", False, "(2X8X_Door): timeline warning at Extrude1"),
             ("format variation", "2X8X Door", ["timeline warning at DG Corners & Holes : Failed to\nsolve."],
              "", False, None),
             ("different model", "Other_Door", [warning], "", False, "(Other_Door): timeline warning at DG Corners&Holes"),
