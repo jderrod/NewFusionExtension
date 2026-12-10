@@ -47,6 +47,18 @@ to this same clone's `addin/NewFusionExtension` folder, no re-registration is
 needed. If it points to a separate copy, remove that registration and add the
 folder from this clone instead. Run only one registered copy of the add-in.
 
+After starting Fusion, use PowerShell to check the active add-in's code and
+project folders. Both paths should point into the checkout you updated.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8766/api/status |
+    Select-Object addin_code_dir, project_root, addin_started_at
+```
+
+An empty `addin_code_dir` means Fusion is running an older add-in build.
+If `addin_code_dir` points to a different copy, stop that registration in
+Fusion and run `addin/NewFusionExtension` from the updated checkout.
+
 Double-click `restart_harness.bat` to restart only the Python dashboard server;
 this leaves Fusion running. Refresh the browser afterward. If the existing server
 predates this restart command, the script reports that it cannot stop it. For

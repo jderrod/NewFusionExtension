@@ -1103,7 +1103,7 @@ included). Fields:
 | `last_order` | engine | Last finished order: `name`, `order_id`, `status`, `done`, `total`, `finished_at`, `folder`. |
 | `health` | engine + heartbeat | `threads`, `working_set_mb`, `handles`, `documents`, `at`. |
 | `fusion_wait_reason` | engine | Last readiness-gate reason. |
-| `addin_version`, `addin_pid`, `addin_started_at`, `project_root` | `AddinApp.start` | Identity of the running add-in. |
+| `addin_version`, `addin_pid`, `addin_started_at`, `project_root`, `addin_code_dir` | `AddinApp.start` | Running add-in identity, project data folder, and actual source folder loaded by Fusion. |
 | `heartbeat_at`, `ui_blocked_s` | heartbeat thread | Liveness. |
 | `inbox_reachable`, `inbox_scan_s`, `inbox_error` | inbox thread | Whether the (possibly network) inbox could be listed and how long it took. |
 | `written_at` | `StateStore` | Time of the write. |

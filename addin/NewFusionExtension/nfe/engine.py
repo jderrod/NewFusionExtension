@@ -62,11 +62,20 @@ class ComponentError(Exception):
     pass
 
 
-def _blocking_model_warning(warning, component_type, model_name):
-    # 2X8X door exports may proceed past this known solver warning only.
-    return not (component_type == "door" and model_name == "2X8X_Door"
-                and warning.startswith("timeline warning at DG Corners&Holes:")
-                and "failed to solve" in warning.casefold())
+def _check_model_warnings(warnings, component_type, model_name, failure):
+    model_key = "".join((model_name or "").casefold().replace("_", " ").split())
+    allow_corner_warning = component_type == "door" and model_key == "2x8xdoor"
+    blocked = []
+    for warning in warnings:
+        label, _, message = warning.partition(":")
+        label_key = "".join(label.casefold().split())
+        message_key = " ".join(message.casefold().split())
+        if (allow_corner_warning and label_key == "timelinewarningatdgcorners&holes"
+                and "failed to solve" in message_key and "invalidinput" not in message_key.replace(" ", "")):
+            continue
+        blocked.append(label.strip())
+    if blocked:
+        raise ComponentError("%s (%s): %s" % (failure, model_name or "unknown model", ", ".join(blocked)))
 
 
 class Task(object):
@@ -628,10 +637,10 @@ class Engine(object):
         yield None                   # let Fusion finish the recompute
         model_warnings = ops.model_warnings(model)
         res["warnings"].extend(model_warnings)
-        if P.get("fail_on_model_warnings") and any(
-                w.startswith("timeline ") and _blocking_model_warning(w, comp.type, model_ref.get("name"))
-                for w in model_warnings):
-            raise ComponentError("model has timeline warnings/errors; drawing export withheld")
+        if P.get("fail_on_model_warnings"):
+            _check_model_warnings((w for w in model_warnings if w.startswith("timeline ")),
+                                  comp.type, model_ref.get("name"),
+                                  "model has timeline warnings/errors; drawing export withheld")
 
         # 3. save the model (new cloud version)
         if P.get("save_model", True):
@@ -697,9 +706,9 @@ class Engine(object):
         # 5. PDF
         current_warnings = ops.model_warnings(model)
         res["warnings"].extend(w for w in current_warnings if w not in res["warnings"])
-        if P.get("fail_on_model_warnings") and any(
-                _blocking_model_warning(w, comp.type, model_ref.get("name")) for w in current_warnings):
-            raise ComponentError("model has timeline warnings/errors before export; PDF withheld")
+        if P.get("fail_on_model_warnings"):
+            _check_model_warnings(current_warnings, comp.type, model_ref.get("name"),
+                                  "model has timeline warnings/errors before export; PDF withheld")
         self._step(res, "export_pdf")
         final = os.path.join(out_dir, self._order_ctx["namer"].drawing_pdf(comp.id, comp.type, comp.series_id))
         partial = os.path.join(out_dir, "_partial_" + os.path.basename(final))

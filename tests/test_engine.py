@@ -173,10 +173,16 @@ class EngineFlow(unittest.TestCase):
         error = warning.replace("timeline warning", "timeline error")
         cases = [
             ("known warning", "2X8X_Door", [warning], "", False, None),
-            ("different model", "Other_Door", [warning], "", False, "timeline warnings/errors"),
-            ("sketch error", "2X8X_Door", [error], "", False, "timeline warnings/errors"),
+            ("format variation", "2X8X Door", ["timeline warning at DG Corners & Holes : Failed to\nsolve."],
+             "", False, None),
+            ("different model", "Other_Door", [warning], "", False, "(Other_Door): timeline warning at DG Corners&Holes"),
+            ("sketch error", "2X8X_Door", [error], "", False, "(2X8X_Door): timeline error at DG Corners&Holes"),
+            ("another sketch warning", "2X8X_Door", ["timeline warning at DG Corners&Holes: Reference lost"],
+             "", False, "(2X8X_Door): timeline warning at DG Corners&Holes"),
+            ("invalid input in warning", "2X8X_Door", [warning + " INVALID INPUT"],
+             "", False, "drawing export withheld"),
             ("other warning before PDF", "2X8X_Door", [warning, "timeline warning at cutout: lost profile"],
-             "", False, "before export"),
+             "", False, "PDF withheld (2X8X_Door): timeline warning at cutout"),
             ("invalid model", "2X8X_Door", [warning], "INVALID INPUT", False, "model reports INVALID INPUT"),
             ("invalid PDF", "2X8X_Door", [warning], "", True, "drawing reports INVALID INPUT"),
         ]

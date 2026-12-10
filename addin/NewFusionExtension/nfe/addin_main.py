@@ -26,7 +26,7 @@ from .api_server import ApiServer
 from .dropbox import Dropbox
 from .engine import Engine
 from .fusion_ops import FusionOps
-from .paths import Paths, find_project_root
+from .paths import ADDIN_DIR, Paths, find_project_root
 from .state import StateStore
 
 HEARTBEAT_S = 2.0
@@ -100,7 +100,7 @@ class AddinApp(object):
                              % (self.cfg["api"]["addin_port"], e))
         self.state.update(addin_version=VERSION, addin_pid=os.getpid(),
                           addin_started_at=time.time(), project_root=self.paths.root,
-                          heartbeat_at=time.time())
+                          addin_code_dir=ADDIN_DIR, heartbeat_at=time.time())
         self._hb_thread = threading.Thread(target=self._heartbeat_loop, name="nfe-heartbeat", daemon=True)
         self._hb_thread.start()
         # Inbox scanning has its own thread: listing an unreachable network
@@ -109,6 +109,7 @@ class AddinApp(object):
         self._inbox_thread.start()
         self.state.event("info", "Add-in %s started in Fusion (pid %d)%s" % (
             VERSION, os.getpid(), "" if not self.engine.paused else " - paused (autostart off)"))
+        self.log.info("Fusion loaded add-in code from %s (project data: %s)", ADDIN_DIR, self.paths.root)
         self._maybe_launch_harness()
 
     def stop(self):
